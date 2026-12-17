@@ -84,7 +84,7 @@ Energy is a musical estimate. Close harmonies, half-time grooves, overlapping in
 
 ## Install in another project
 
-Run `uv build` in this checkout. From a separate Python environment, install the resulting wheel using `python -m pip install path/to/soniccontour-0.1.0-py3-none-any.whl`. The console command and `python -m soniccontour` use the same options. The audio backend needs an MP3-capable libsndfile.
+Run `uv build` in this checkout. From a separate Python environment, install the resulting wheel using `python -m pip install path/to/soniccontour-0.2.0-py3-none-any.whl`. The console command and `python -m soniccontour` use the same options. The audio backend needs an MP3-capable libsndfile.
 
 ## Guides
 

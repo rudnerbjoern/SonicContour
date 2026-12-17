@@ -1,6 +1,6 @@
 # JSON reference
 
-SonicContour 0.1.0 reads and writes analysis format **1.0**. The version is a string. Package and data versions are independent.
+SonicContour 0.2.0 reads and writes analysis format **1.0**. The version is a string. Package and data versions are independent.
 
 - [Complete synthetic example](../tests/fixtures/demo-v1.json)
 - [Machine-readable schema](../src/soniccontour/track.schema.json)

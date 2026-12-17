@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "soniccontour"
-version = "0.1.0"
+version = "0.2.0"
 description = "Offline MP3 analysis for musical energy, tempo, key and intensity transitions"
 readme = "README.md"
 requires-python = ">=3.12"
