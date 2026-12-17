@@ -1,0 +1,16 @@
+# Working on SonicContour
+
+Read [the analysis methods](docs/algorithms.md) and [architecture](docs/architecture.md) before changing behavior. Keep the public library independent of players, networks and lighting hardware. Explain changes to the project owner in German. Write code, messages and repository documentation in English.
+
+## Engineering standards
+
+- Use the locked uv environment and the src layout. Put public exports in soniccontour, orchestration in analyzer and algorithm-specific logic in the matching module.
+- Annotate parameters and return types, including helpers and tests. Give NumPy arrays precise dtypes. Use Pyright strict for production and Pylance with the repository configuration. Confine missing third-party types to small checked interfaces or focused stubs. Avoid unchecked casts, broad suppressions and unexplained Any.
+- Keep functions small and names descriptive. Explain units, thresholds and calibration constants. Preserve operation order for numerical refactors. Keep mutable state local.
+- Use Pydantic v2 for boundary validation and serialization, NumPy and SciPy for numeric work. Document public APIs with NumPy-style docstrings including units, ranges, errors and examples.
+- Keep the package version separate from the JSON schema version. Preserve previous results and check the frozen fixture. Review changes to generated schema alongside the models.
+- Add automated tests for behavioral changes. Compare algorithms with independent timing annotations. Separate tuning tracks from evaluation tracks. Report regressions and coverage honestly.
+- Keep private recordings, titles, absolute paths and local measurements outside commits and distribution archives. Use generated fixtures with clear provenance. Preserve all third-party notices.
+- Use Ruff for import order, linting and formatting. Run the quality checks in [CONTRIBUTING.md](CONTRIBUTING.md). Require clean lint, formatting and strict type checks, at least 90% line coverage of the entire production package and successful builds.
+- For release preparation verify Windows and Linux with the current stable Python. Distinguish tests against source and installed wheels. Document any untested platform, manual listening check or live integration.
+- Preserve the existing Git index and unrelated changes. Follow the owner's instructions on staging, commits and publication. Keep private credentials and machine-specific settings out of version control.

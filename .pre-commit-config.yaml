@@ -1,0 +1,19 @@
+repos:
+  - repo: local
+    hooks:
+      - id: ruff-check
+        name: Lint with the locked Ruff
+        entry: uv run --locked ruff check
+        language: unsupported
+        types_or: [python, pyi]
+      - id: ruff-format
+        name: Check formatting
+        entry: uv run --locked ruff format --check
+        language: unsupported
+        types_or: [python, pyi, markdown]
+      - id: pyright
+        name: Type-check the production package
+        entry: uv run --locked pyright
+        language: unsupported
+        pass_filenames: false
+        files: '^(src/|typings/|pyproject\.toml$|uv\.lock$)'

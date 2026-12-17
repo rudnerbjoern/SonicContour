@@ -1,0 +1,842 @@
+{
+  "$defs": {
+    "AudioFile": {
+      "additionalProperties": false,
+      "description": "Source measurements before downmixing and optional identifying tags.",
+      "properties": {
+        "name": {
+          "title": "Name",
+          "type": "string"
+        },
+        "title": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Title"
+        },
+        "artist": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Artist"
+        },
+        "duration_s": {
+          "minimum": 0,
+          "title": "Duration S",
+          "type": "number"
+        },
+        "sample_rate_hz": {
+          "title": "Sample Rate Hz",
+          "type": "integer"
+        },
+        "bitrate_kbps": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Bitrate Kbps"
+        },
+        "channels": {
+          "title": "Channels",
+          "type": "integer"
+        },
+        "rms_dbfs": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Rms Dbfs"
+        },
+        "peak_dbfs": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Peak Dbfs"
+        },
+        "integrated_lufs": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Integrated Lufs"
+        }
+      },
+      "required": [
+        "name",
+        "title",
+        "artist",
+        "duration_s",
+        "sample_rate_hz",
+        "bitrate_kbps",
+        "channels",
+        "rms_dbfs",
+        "peak_dbfs",
+        "integrated_lufs"
+      ],
+      "title": "AudioFile",
+      "type": "object"
+    },
+    "Change": {
+      "additionalProperties": false,
+      "description": "An intensity transition and its estimated effect.\n\nAttributes\n----------\ntime, start_s, end_s : float\n    Step time or ramp midpoint and both boundaries, in source seconds.\nduration_s, effect_s : float\n    Width of the transition and subsequent effect duration in seconds.\nbefore, after, delta : float\n    Levels on the 1–10 scale and signed difference (after minus before).\ndirection, kind : str\n    Direction (up or down) and transition shape (step or ramp).\npersistent : bool\n    Whether the effect reaches the configured beat threshold.\nrate_per_s : float or None\n    Signed levels per second during a ramp. Undefined for a step.",
+      "properties": {
+        "time": {
+          "minimum": 0,
+          "title": "Time",
+          "type": "number"
+        },
+        "start_s": {
+          "minimum": 0,
+          "title": "Start S",
+          "type": "number"
+        },
+        "end_s": {
+          "minimum": 0,
+          "title": "End S",
+          "type": "number"
+        },
+        "duration_s": {
+          "minimum": 0,
+          "title": "Duration S",
+          "type": "number"
+        },
+        "effect_s": {
+          "minimum": 0,
+          "title": "Effect S",
+          "type": "number"
+        },
+        "before": {
+          "maximum": 10,
+          "minimum": 1,
+          "title": "Before",
+          "type": "number"
+        },
+        "after": {
+          "maximum": 10,
+          "minimum": 1,
+          "title": "After",
+          "type": "number"
+        },
+        "delta": {
+          "title": "Delta",
+          "type": "number"
+        },
+        "direction": {
+          "enum": [
+            "up",
+            "down"
+          ],
+          "title": "Direction",
+          "type": "string"
+        },
+        "kind": {
+          "enum": [
+            "step",
+            "ramp"
+          ],
+          "title": "Kind",
+          "type": "string"
+        },
+        "persistent": {
+          "title": "Persistent",
+          "type": "boolean"
+        },
+        "rate_per_s": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Rate Per S"
+        },
+        "relative_before": {
+          "anyOf": [
+            {
+              "maximum": 100,
+              "minimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Relative Before"
+        },
+        "relative_after": {
+          "anyOf": [
+            {
+              "maximum": 100,
+              "minimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Relative After"
+        }
+      },
+      "required": [
+        "time",
+        "start_s",
+        "end_s",
+        "duration_s",
+        "effect_s",
+        "before",
+        "after",
+        "delta",
+        "direction",
+        "kind",
+        "persistent",
+        "rate_per_s"
+      ],
+      "title": "Change",
+      "type": "object"
+    },
+    "Energy": {
+      "additionalProperties": false,
+      "description": "Global level, fine-resolution extrema, relative scale, overview and events.",
+      "properties": {
+        "global_level": {
+          "maximum": 10,
+          "minimum": 1,
+          "title": "Global Level",
+          "type": "number"
+        },
+        "minimum": {
+          "maximum": 10,
+          "minimum": 1,
+          "title": "Minimum",
+          "type": "number"
+        },
+        "maximum": {
+          "maximum": 10,
+          "minimum": 1,
+          "title": "Maximum",
+          "type": "number"
+        },
+        "relative_center": {
+          "maximum": 10,
+          "minimum": 1,
+          "title": "Relative Center",
+          "type": "number"
+        },
+        "relative_span": {
+          "exclusiveMinimum": 0,
+          "title": "Relative Span",
+          "type": "number"
+        },
+        "window_mode": {
+          "enum": [
+            "beats",
+            "seconds",
+            "mixed"
+          ],
+          "title": "Window Mode",
+          "type": "string"
+        },
+        "window_beats": {
+          "default": 1.0,
+          "description": "Reported beats per energy window",
+          "exclusiveMinimum": 0,
+          "title": "Window Beats",
+          "type": "number"
+        },
+        "flow": {
+          "items": {
+            "$ref": "#/$defs/FlowPoint"
+          },
+          "minItems": 1,
+          "title": "Flow",
+          "type": "array"
+        },
+        "changes": {
+          "items": {
+            "$ref": "#/$defs/Change"
+          },
+          "title": "Changes",
+          "type": "array"
+        },
+        "trends": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/EnergyTrend"
+          },
+          "title": "Trends",
+          "type": "array"
+        }
+      },
+      "required": [
+        "global_level",
+        "minimum",
+        "maximum",
+        "relative_center",
+        "relative_span",
+        "window_mode",
+        "flow",
+        "changes"
+      ],
+      "title": "Energy",
+      "type": "object"
+    },
+    "EnergyTrend": {
+      "additionalProperties": false,
+      "description": "Long rise or fall in the smoothed energy contour, in source seconds.",
+      "properties": {
+        "kind": {
+          "const": "trend",
+          "default": "trend",
+          "title": "Kind",
+          "type": "string"
+        },
+        "start_s": {
+          "minimum": 0,
+          "title": "Start S",
+          "type": "number"
+        },
+        "end_s": {
+          "minimum": 0,
+          "title": "End S",
+          "type": "number"
+        },
+        "duration_s": {
+          "minimum": 0,
+          "title": "Duration S",
+          "type": "number"
+        },
+        "before": {
+          "maximum": 10,
+          "minimum": 1,
+          "title": "Before",
+          "type": "number"
+        },
+        "after": {
+          "maximum": 10,
+          "minimum": 1,
+          "title": "After",
+          "type": "number"
+        },
+        "delta": {
+          "title": "Delta",
+          "type": "number"
+        },
+        "direction": {
+          "enum": [
+            "up",
+            "down"
+          ],
+          "title": "Direction",
+          "type": "string"
+        }
+      },
+      "required": [
+        "start_s",
+        "end_s",
+        "duration_s",
+        "before",
+        "after",
+        "delta",
+        "direction"
+      ],
+      "title": "EnergyTrend",
+      "type": "object"
+    },
+    "FlowPoint": {
+      "additionalProperties": false,
+      "description": "An overview sample with energy (1–10), relative level and activity (0–100).",
+      "properties": {
+        "time": {
+          "minimum": 0,
+          "title": "Time",
+          "type": "number"
+        },
+        "level": {
+          "maximum": 10,
+          "minimum": 1,
+          "title": "Level",
+          "type": "number"
+        },
+        "relative": {
+          "maximum": 100,
+          "minimum": 0,
+          "title": "Relative",
+          "type": "number"
+        },
+        "activity": {
+          "maximum": 100,
+          "minimum": 0,
+          "title": "Activity",
+          "type": "number"
+        }
+      },
+      "required": [
+        "time",
+        "level",
+        "relative",
+        "activity"
+      ],
+      "title": "FlowPoint",
+      "type": "object"
+    },
+    "Key": {
+      "additionalProperties": false,
+      "description": "Global tonality, possible alternatives and sustained local keys.",
+      "properties": {
+        "name": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Name"
+        },
+        "camelot": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Camelot"
+        },
+        "quality": {
+          "maximum": 1,
+          "minimum": 0,
+          "title": "Quality",
+          "type": "number"
+        },
+        "alternatives": {
+          "items": {
+            "$ref": "#/$defs/Tonality"
+          },
+          "title": "Alternatives",
+          "type": "array"
+        },
+        "changes": {
+          "items": {
+            "$ref": "#/$defs/KeySection"
+          },
+          "title": "Changes",
+          "type": "array"
+        }
+      },
+      "required": [
+        "name",
+        "camelot",
+        "quality",
+        "alternatives",
+        "changes"
+      ],
+      "title": "Key",
+      "type": "object"
+    },
+    "KeySection": {
+      "additionalProperties": false,
+      "description": "A sustained key and its time span in source seconds.",
+      "properties": {
+        "name": {
+          "title": "Name",
+          "type": "string"
+        },
+        "camelot": {
+          "title": "Camelot",
+          "type": "string"
+        },
+        "quality": {
+          "maximum": 1,
+          "minimum": 0,
+          "title": "Quality",
+          "type": "number"
+        },
+        "start_s": {
+          "minimum": 0,
+          "title": "Start S",
+          "type": "number"
+        },
+        "end_s": {
+          "minimum": 0,
+          "title": "End S",
+          "type": "number"
+        }
+      },
+      "required": [
+        "name",
+        "camelot",
+        "quality",
+        "start_s",
+        "end_s"
+      ],
+      "title": "KeySection",
+      "type": "object"
+    },
+    "Settings": {
+      "additionalProperties": false,
+      "description": "Configure the overview and the tempo and energy change filters.\n\nParameters\n----------\ninterval_s : float\n    Time between flow points in seconds, at least 0.01.\nmin_change : float\n    Required absolute difference in energy levels in (0, 9].\nmin_beats : float\n    Minimum positive effect duration in local beats.\npersistent_beats : float\n    Persistence threshold in beats, at least min_beats.\ntempo_percent : float\n    Positive tempo deviation threshold in percent.\ntempo_seconds : float\n    Positive minimum duration of a tempo change in seconds.\nbpm : float or None\n    Fixed tempo in beats per minute, from 30 to 300.\nbpm_range : tuple of float or None\n    Preferred search range within 65–250 BPM. Incompatible with bpm.\n\nRaises\n------\nValueError\n    If limits are invalid or the persistence threshold is too small.\n\nExamples\n--------\n>>> Settings(interval_s=0.5).interval_s\n0.5",
+      "properties": {
+        "interval_s": {
+          "default": 1.0,
+          "description": "Flow spacing in seconds",
+          "minimum": 0.01,
+          "title": "Interval S",
+          "type": "number"
+        },
+        "min_change": {
+          "default": 1.0,
+          "description": "Minimum change before output calibration",
+          "exclusiveMinimum": 0,
+          "maximum": 9,
+          "title": "Min Change",
+          "type": "number"
+        },
+        "min_beats": {
+          "default": 2.0,
+          "description": "Minimum effect duration in beats",
+          "exclusiveMinimum": 0,
+          "title": "Min Beats",
+          "type": "number"
+        },
+        "persistent_beats": {
+          "default": 8.0,
+          "description": "Persistent effect threshold in beats",
+          "exclusiveMinimum": 0,
+          "title": "Persistent Beats",
+          "type": "number"
+        },
+        "tempo_percent": {
+          "default": 5.0,
+          "description": "Minimum tempo deviation in percent",
+          "exclusiveMinimum": 0,
+          "title": "Tempo Percent",
+          "type": "number"
+        },
+        "tempo_seconds": {
+          "default": 8.0,
+          "description": "Minimum new tempo duration in seconds",
+          "exclusiveMinimum": 0,
+          "title": "Tempo Seconds",
+          "type": "number"
+        },
+        "bpm": {
+          "anyOf": [
+            {
+              "maximum": 300,
+              "minimum": 30,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Fixed tempo in BPM",
+          "title": "Bpm"
+        },
+        "bpm_range": {
+          "anyOf": [
+            {
+              "maxItems": 2,
+              "minItems": 2,
+              "prefixItems": [
+                {
+                  "maximum": 250,
+                  "minimum": 65,
+                  "type": "number"
+                },
+                {
+                  "maximum": 250,
+                  "minimum": 65,
+                  "type": "number"
+                }
+              ],
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Preferred BPM range",
+          "title": "Bpm Range"
+        }
+      },
+      "title": "Settings",
+      "type": "object"
+    },
+    "Tempo": {
+      "additionalProperties": false,
+      "description": "Track BPM and uncalibrated pulse quality from zero to one.",
+      "properties": {
+        "average": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Average"
+        },
+        "quality": {
+          "maximum": 1,
+          "minimum": 0,
+          "title": "Quality",
+          "type": "number"
+        },
+        "changes": {
+          "items": {
+            "$ref": "#/$defs/TempoSection"
+          },
+          "title": "Changes",
+          "type": "array"
+        },
+        "alternatives": {
+          "default": [],
+          "items": {
+            "exclusiveMinimum": 0,
+            "type": "number"
+          },
+          "title": "Alternatives",
+          "type": "array"
+        },
+        "ramps": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/TempoRamp"
+          },
+          "title": "Ramps",
+          "type": "array"
+        },
+        "main": {
+          "anyOf": [
+            {
+              "exclusiveMinimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Main"
+        }
+      },
+      "required": [
+        "average",
+        "quality",
+        "changes"
+      ],
+      "title": "Tempo",
+      "type": "object"
+    },
+    "TempoPoint": {
+      "additionalProperties": false,
+      "description": "One local tempo estimate in source seconds.",
+      "properties": {
+        "time": {
+          "minimum": 0,
+          "title": "Time",
+          "type": "number"
+        },
+        "bpm": {
+          "exclusiveMinimum": 0,
+          "title": "Bpm",
+          "type": "number"
+        }
+      },
+      "required": [
+        "time",
+        "bpm"
+      ],
+      "title": "TempoPoint",
+      "type": "object"
+    },
+    "TempoRamp": {
+      "additionalProperties": false,
+      "description": "A continuous tempo change with ordered, nonuniform rate estimates.",
+      "properties": {
+        "kind": {
+          "const": "ramp",
+          "default": "ramp",
+          "title": "Kind",
+          "type": "string"
+        },
+        "start_s": {
+          "minimum": 0,
+          "title": "Start S",
+          "type": "number"
+        },
+        "end_s": {
+          "minimum": 0,
+          "title": "End S",
+          "type": "number"
+        },
+        "direction": {
+          "enum": [
+            "up",
+            "down"
+          ],
+          "title": "Direction",
+          "type": "string"
+        },
+        "points": {
+          "items": {
+            "$ref": "#/$defs/TempoPoint"
+          },
+          "minItems": 2,
+          "title": "Points",
+          "type": "array"
+        }
+      },
+      "required": [
+        "start_s",
+        "end_s",
+        "direction",
+        "points"
+      ],
+      "title": "TempoRamp",
+      "type": "object"
+    },
+    "TempoSection": {
+      "additionalProperties": false,
+      "description": "One stable tempo region in source seconds.",
+      "properties": {
+        "start_s": {
+          "minimum": 0,
+          "title": "Start S",
+          "type": "number"
+        },
+        "end_s": {
+          "minimum": 0,
+          "title": "End S",
+          "type": "number"
+        },
+        "bpm": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Bpm"
+        },
+        "kind": {
+          "default": "stable",
+          "enum": [
+            "stable",
+            "step"
+          ],
+          "title": "Kind",
+          "type": "string"
+        }
+      },
+      "required": [
+        "start_s",
+        "end_s",
+        "bpm"
+      ],
+      "title": "TempoSection",
+      "type": "object"
+    },
+    "Tonality": {
+      "additionalProperties": false,
+      "description": "A musical key, Camelot code and uncalibrated profile agreement.",
+      "properties": {
+        "name": {
+          "title": "Name",
+          "type": "string"
+        },
+        "camelot": {
+          "title": "Camelot",
+          "type": "string"
+        },
+        "quality": {
+          "maximum": 1,
+          "minimum": 0,
+          "title": "Quality",
+          "type": "number"
+        }
+      },
+      "required": [
+        "name",
+        "camelot",
+        "quality"
+      ],
+      "title": "Tonality",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "description": "Self-contained, immutable analysis in source seconds.\n\nAttributes\n----------\nschema_version : str\n    Version of the JSON format, independent of the package version.\nfile : AudioFile\n    Descriptive metadata and original audio measurements.\nsettings : Settings\n    Parameters used for this analysis.\nbpm : Tempo\n    Overall tempo and stable sections.\nkey : Key\n    Overall tonality, alternatives and sustained local changes.\nenergy : Energy\n    Absolute and relative intensity, flow and transitions.",
+  "properties": {
+    "schema_version": {
+      "const": "1.0",
+      "title": "Schema Version",
+      "type": "string"
+    },
+    "file": {
+      "$ref": "#/$defs/AudioFile"
+    },
+    "settings": {
+      "$ref": "#/$defs/Settings"
+    },
+    "bpm": {
+      "$ref": "#/$defs/Tempo"
+    },
+    "key": {
+      "$ref": "#/$defs/Key"
+    },
+    "energy": {
+      "$ref": "#/$defs/Energy"
+    }
+  },
+  "required": [
+    "schema_version",
+    "file",
+    "settings",
+    "bpm",
+    "key",
+    "energy"
+  ],
+  "title": "Track",
+  "type": "object"
+}

@@ -1,0 +1,133 @@
+# Python API
+
+SonicContour exports `analyze`, `Settings`, `Track`, `State`, `Change` and the [lighting controls](#lighting-controls) from the package root. The [JSON reference](json.md) covers every result field. Run examples with the package installed in the active environment.
+
+## Analyze one MP3
+
+```python
+from pathlib import Path
+from soniccontour import Settings, Track, analyze
+
+settings = Settings(interval_s=1.0, min_change=1.0)
+track: Track = analyze(Path("song.mp3"), **settings.model_dump())
+
+print(track.bpm.average, track.key.name, track.key.camelot)
+print(track.energy.global_level, track.energy.minimum, track.energy.maximum)
+for event in track.energy.changes:
+    print(event.start_s, event.kind, event.delta, event.persistent)
+
+with Path("analysis.json").open("x", encoding="utf-8") as output:
+    output.write(track.to_json(indent=2))
+```
+
+`analyze(path, *, interval_s=1.0, min_change=1.0, min_beats=2.0, persistent_beats=8.0, tempo_percent=5.0, tempo_seconds=8.0, bpm=None, bpm_range=None) -> Track` accepts a string or a path-like object yielding a string. All other arguments are keyword-only. You can pass them directly or unpack a validated `Settings` object as above. See the [settings table](cli.md#settings) for ranges and units.
+
+The analysis reads a local MP3, leaves it unchanged and returns an immutable result. Invalid settings, invalid paths and unreadable audio can raise `ValueError`. Saving JSON is a separate operation. Opening a file in exclusive creation mode (`"x"`) protects existing output and raises `FileExistsError` on a name collision.
+
+## Tempo selection
+
+For a rhythm that admits several ways to count, inspect `track.bpm.alternatives`. To prefer a fast pulse or use a known source tempo, choose one of these calls.
+
+```python
+preferred = analyze("song.mp3", bpm_range=(160, 190))
+fixed = analyze("song.mp3", bpm=174)
+```
+
+A range leaves tempo changes enabled and may yield a candidate outside the range. Fixed BPM applies to the whole track, including passages with weak rhythmic evidence. It sets the duration of a beat for change filtering and persistence. For equivalent counting rates the analyzer can use the same [energy window](algorithms.md#energy). For example, at 200 BPM it groups two beats per window to match one beat at 100 BPM. The fixed result has zero measured quality and no tempo sections.
+
+### Follow a changing tempo
+
+`track.bpm.main` gives the main pulse. For tracks with continuous ramps this is the BPM of the longest stable section. `track.bpm.average` includes the time spent accelerating and slowing down. For earlier saved results use `track.bpm.main or track.bpm.average`. Either estimate can be unknown.
+
+```python
+for ramp in track.bpm.ramps:
+    print(ramp.start_s, ramp.end_s, ramp.direction)
+    for point in ramp.points:
+        print(point.time, point.bpm)
+```
+
+## Lighting controls
+
+Call `lighting(track, hysteresis=0.2)` once after analysis or when loading a saved
+`Track`. The result is a `LightingTrack`. It supports the same position and preview
+queries, returning `LightingState` and `LightingChange` objects with integer levels.
+Build it once per recording and margin. All queries are independent of playback
+order, including seeks and loops.
+
+```python
+from pathlib import Path
+
+from soniccontour import LightingTrack, Track, lighting
+
+track = Track.from_json(Path("analysis.json").read_bytes())
+controls = lighting(track, hysteresis=0.2)
+print(controls.energy.global_level, controls.at(5).level)
+for change in controls.upcoming_changes(5, 10):
+    print(change.start_s, change.before, change.after, change.delta)
+
+with Path("song.lighting.json").open("x", encoding="utf-8") as output:
+    output.write(controls.model_dump_json(indent=2))
+saved = LightingTrack.model_validate_json(Path("song.lighting.json").read_bytes())
+```
+
+The margin must be finite and in `[0, 0.5)`. Zero disables hysteresis. Invalid
+margins raise `ValueError`. The source `Track` stays unchanged. See the
+[lighting format](json.md#lighting-format) for timing and rounding.
+
+## Query a saved result
+
+```python
+from pathlib import Path
+from soniccontour import Change, State, Track
+
+saved = Track.from_json(Path("analysis.json").read_bytes())
+position = min(5.0, saved.file.duration_s)
+
+state: State = saved.at(time_s=position)
+print(state.level, state.relative, state.activity)
+print(state.bpm, state.key, state.camelot)
+
+preview: tuple[Change, ...] = saved.upcoming_changes(time_s=position, lookahead_s=8.0)
+for event in preview:
+    print(event.start_s - position, event.direction, event.delta)
+```
+
+Both queries use original-file seconds. A position must be finite and between zero and `file.duration_s`, inclusive. The preview duration must be finite and nonnegative. Out-of-range values raise `ValueError`. Each call depends only on the saved data and the supplied times. A seek or loop requires no reset.
+
+### Track.at(time_s) → State
+
+Returns `time`, absolute `level`, track-relative `relative`, rhythmic `activity`, local `bpm`, key name in `key` and `camelot` code. During a tempo ramp the query interpolates between adjacent BPM measurements. Elsewhere tempo and key follow the current section when present. Otherwise they use the track-wide estimates. Check optional values for `None` before using them.
+
+The query interpolates between overview samples, adding anchors at event boundaries. A step at 39.65 s takes effect at that position, even with samples at 39 and 40 s. A ramp interpolates between the estimated levels at its edges. Activity follows the overview. The final sample extends to the end of the recording, subject to any later transition.
+
+### Track.trend_at(time_s) → EnergyTrend or None
+
+Look up a sustained rise or fall by source time. The start is included and the end is excluded. A position outside the file raises `ValueError`. The same query on a lighting track returns a `LightingTrend` with integer levels. For example, a controller can choose a color palette from the trend direction and still respond to individual changes in brightness.
+
+```python
+position = 0.0  # Replace with the player's source position in seconds.
+active = track.trend_at(position)
+if active is not None:
+    print(active.direction, active.after, active.end_s - position)
+for trend in track.energy.trends:
+    if position < trend.start_s <= position + 60:
+        print("Upcoming trend", trend.start_s, trend.direction)
+```
+
+### Track.upcoming_changes(time_s, lookahead_s) → tuple of Change
+
+This query returns individual changes. Long trends are available separately in `track.energy.trends`. Events qualify by **start time** in the half-open interval `(time_s, time_s + lookahead_s]`. An event starting exactly now belongs to the current state. A ramp already in progress will therefore be absent from the preview. A zero-length window returns an empty tuple.
+
+For continuous playback, the events crossed between `previous` and `current` come from `track.upcoming_changes(previous, current - previous)`. Check for seeks and loops before interpreting that interval as played audio. The [OSC guide](integrations/djay-osc.md) demonstrates this distinction.
+
+## Serialization
+
+| Call | Result |
+| --- | --- |
+| `track.to_json()` | Compact JSON text |
+| `track.to_json(indent=2)` | Indented JSON text |
+| `track.model_dump(mode="json")` | Python dictionary with JSON-compatible values |
+| `Track.from_json(data)` | Validated track from JSON text or bytes |
+| `Track.model_json_schema()` | Dictionary describing the data contract |
+
+Invalid JSON or a payload that fails model validation raises a Pydantic validation error, a subclass of `ValueError`. Loading JSON performs no MP3 decoding. The model requires known fields and finite numbers. Data producers must also preserve the time ordering described in the [JSON reference](json.md).
