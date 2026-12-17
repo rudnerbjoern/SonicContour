@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.2.0 — 2026-12-17
 
 - Added `prepare()` for repeated analysis and reused decoded audio and waveform
   peaks in the listening room.
