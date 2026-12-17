@@ -14,3 +14,14 @@ Read [the analysis methods](docs/algorithms.md) and [architecture](docs/architec
 - Use Ruff for import order, linting and formatting. Run the quality checks in [CONTRIBUTING.md](CONTRIBUTING.md). Require clean lint, formatting and strict type checks, at least 90% line coverage of the entire production package and successful builds.
 - For release preparation verify Windows and Linux with the current stable Python. Distinguish tests against source and installed wheels. Document any untested platform, manual listening check or live integration.
 - Preserve the existing Git index and unrelated changes. Follow the owner's instructions on staging, commits and publication. Keep private credentials and machine-specific settings out of version control.
+
+## Commit messages
+
+Before drafting a commit message, inspect the exact staged diff for the authorized commit and follow the [commit-message instructions](.github/commit-message-instructions.md). Verify the icon, type, scope, imperative summary and 80-character header limit. Use a separate branch and a pull request targeting `main`.
+
+## Release preparation
+
+- Record pending changes in the first `## Unreleased` section of `CHANGELOG.md`. Keep past releases and roadmap milestones intact.
+- Use `uv run --locked python scripts/prepare_release.py X.Y.Z --dry-run` to rehearse a release from committed HEAD. Replace `X.Y.Z` with the requested package version. Uncommitted edits are outside the rehearsal.
+- For an authorized release PR, run `uv run --locked python scripts/prepare_release.py X.Y.Z` from an up-to-date `main`. This runs the checks itself, commits the tested release files on `release/X.Y.Z`, pushes the branch and opens the PR. Follow [the release guide](CONTRIBUTING.md#publish-a-github-release) for verification and retries.
+- Keep the analysis schema version independent. Leave merging to the maintainer unless explicitly requested. Merging a release PR triggers publication after the main checks pass.
