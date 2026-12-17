@@ -24,6 +24,10 @@ release simulations. They use mocked GitHub responses and make no network reques
 
 For release validation, install the wheel in a separate environment and run the CLI outside the checkout. Verify that `soniccontour --schema` matches the packaged schema and that `py.typed` is present. Inspect both release archives. See [the workflow](.github/workflows/checks.yml) for the automated checks.
 
+## Commit messages
+
+Follow the [commit-message guide](.github/commit-message-instructions.md) for the staged changes. Use an English imperative summary and a matching icon, type and scope. For example, `:bug: fix(energy): retain brief intensity changes`. Keep the full header within 80 characters. Review generated messages before committing on a separate branch.
+
 ## Pull request labels
 
 For pull requests targeting `main`, the branch prefix selects an existing label.
@@ -38,16 +42,51 @@ The workflow keeps existing labels. It skips unrecognized prefixes and missing l
 
 ## Publish a GitHub release
 
-1. Create a branch named `release/X.Y.Z` in this repository. Set the same
-   version in `pyproject.toml`, run `uv lock` and update `CHANGELOG.md`.
-   Keep the JSON schema version independent of the package version.
-2. Open a pull request to `main`. Wait for **Check SonicContour / PR checks**
-   and merge. The checks run on Windows and Linux and include a Gitleaks scan
-   on Linux. A failed or skipped verification blocks the release.
-3. The **Release** workflow waits up to 15 minutes for the successful push
-   checks on the exact merge commit. It uses the wheel and source archive
-   from the Linux job. It publishes `vX.Y.Z` on GitHub with both packages,
-   SHA-256 files, installation instructions and notes grouped by PR label.
+Use the [release helper](scripts/prepare_release.py) from a Git checkout with
+`uv`, Git and the GitHub CLI. Record the changes under `## Unreleased` at the
+top of `CHANGELOG.md` before merging them into `main`. Use a new package
+version in `X.Y.Z` format. The examples below use 0.2.0.
+
+### Rehearse a release
+
+```sh
+uv run --locked python scripts/prepare_release.py 0.2.0 --dry-run
+```
+
+The helper clones the local commit at `HEAD` into a temporary directory.
+Local edits stay outside the test. It updates the package version in
+`pyproject.toml`, refreshes `uv.lock`, updates the wheel example in `README.md`
+and the package reference in `docs/json.md`, and dates the pending changelog
+entry using the local calendar date. Previous entries, the roadmap, dependency
+versions and the analysis schema keep their own versions.
+
+Review the printed diff. The helper runs Ruff, Pyright, the tests including
+release simulations, the coverage check and a package build. It checks the
+installed wheel's CLI schema and type marker. The rehearsal stops here and
+removes its temporary checkout. It requires no GitHub credentials.
+
+### Open a release PR
+
+From `main` at the same commit as `origin/main`, with the five release files
+clean and the GitHub CLI authenticated, run the following command.
+
+```sh
+uv run --locked python scripts/prepare_release.py 0.2.0
+```
+
+This command includes the checks above. After they pass, it creates
+`release/0.2.0`, commits only the tested files, verifies the commit tree,
+pushes it to `origin` and opens a PR against `main`. The branch and tag must
+be unused. If a check fails before branch creation, fix the cause on the
+source branch and retry. After branch creation, inspect `git status` and the
+remote branch before resuming the failed step. If only PR creation failed,
+open a PR from the existing branch.
+
+Wait for **Check SonicContour / PR checks** on Windows and Linux, including
+the Linux Gitleaks scan. Review the date and notes before merging. The
+**Release** workflow waits up to 15 minutes for successful checks on the
+merge commit. It publishes the tested wheel and source archive from Linux,
+SHA-256 checksums, installation instructions and grouped PR notes on GitHub.
 
 For a manual release, run **Release** from `main`. This publishes the selected
 main commit without requiring a release PR. The same commit must pass

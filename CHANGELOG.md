@@ -9,6 +9,11 @@
 - Overlapped loudness measurement with feature extraction and deferred numerical
   imports for saved results and cache hits.
 
+- Added a [release preparation script](CONTRIBUTING.md#publish-a-github-release)
+  that checks version updates in a temporary checkout before opening a pull request.
+- Added [commit-message guidelines](.github/commit-message-instructions.md)
+  for contributors, coding agents and the release helper.
+
 ## 0.1.0 — 2026-12-17
 
 SonicContour's first release lets you analyze an MP3 offline and use the saved
