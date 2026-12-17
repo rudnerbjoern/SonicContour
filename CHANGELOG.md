@@ -1,5 +1,14 @@
 # Changelog
 
+## Unreleased
+
+- Added `prepare()` for repeated analysis and reused decoded audio and waveform
+  peaks in the listening room.
+- Added opt-in local result caching and ordered multi-file analysis through
+  `analyze_batch()` and `--batch`. See the [performance guide](docs/performance.md).
+- Overlapped loudness measurement with feature extraction and deferred numerical
+  imports for saved results and cache hits.
+
 ## 0.1.0 — 2026-12-17
 
 SonicContour's first release lets you analyze an MP3 offline and use the saved

@@ -17,7 +17,9 @@ import numpy as np
 import soundfile as sf
 
 from examples.generate_demo import write_demo
-from soniccontour import Settings, Track, analyze, lighting
+from soniccontour import PreparedTrack, Settings, Track, lighting
+from soniccontour.analyzer import _prepare
+from soniccontour.audio import AudioArray
 
 _ASSETS = Path(__file__).with_name("listening")
 _ROUTES = {
@@ -40,12 +42,11 @@ def _query(query: str) -> dict[str, str]:
     return {key: values[0] for key, values in params.items()}
 
 
-def _waveform(path: Path) -> list[float]:
+def _waveform(samples: AudioArray) -> list[float]:
     """Collect absolute peaks across channels, with at most 16,000 display bins."""
-    with path.open("rb") as stream, sf.SoundFile(stream) as audio:
-        samples = audio.read(dtype="float32", always_2d=True)
-    np.abs(samples, out=samples)
-    amplitude = np.max(samples, axis=1)
+    amplitude = np.abs(samples[:, 0])
+    if samples.shape[1] == 2:
+        np.maximum(amplitude, np.abs(samples[:, 1]), out=amplitude)
     bins = min(16_000, len(amplitude))
     starts = np.linspace(0, len(amplitude), bins, endpoint=False, dtype=np.intp)
     peaks = np.maximum.reduceat(amplitude, starts)
@@ -63,21 +64,43 @@ def _curve(track: Track) -> list[tuple[float, float]]:
     return [(t, track.at(t).level) for t in sorted(times)]
 
 
-def _review(path: Path, settings: Settings, hysteresis: float) -> bytes:
-    started = time.perf_counter()
-    track = analyze(path, **settings.model_dump())
-    elapsed = time.perf_counter() - started
-    with path.open("rb") as stream:
-        digest = hashlib.file_digest(stream, "sha256").hexdigest()
-    data = {
-        "track": track.model_dump(mode="json"),
-        "lighting": lighting(track, hysteresis=hysteresis).model_dump(mode="json"),
-        "seconds": round(elapsed, 3),
-        "digest": digest,
-        "waveform": _waveform(path),
-        "curve": _curve(track),
-    }
-    return json.dumps(data, allow_nan=False, separators=(",", ":")).encode()
+class _Session:
+    """Keep the most recent feature snapshot and peaks for this server only."""
+
+    def __init__(self) -> None:
+        self._source: tuple[str, str] | None = None
+        self._prepared: PreparedTrack | None = None
+        self._peaks: list[float] = []
+
+    def review(self, path: Path, settings: Settings, hysteresis: float) -> bytes:
+        started = time.perf_counter()
+        with path.open("rb") as stream:
+            digest = hashlib.file_digest(stream, "sha256").hexdigest()
+        source = (digest, path.name)
+        if self._prepared is None or self._source != source:
+            peaks: list[float] = []
+            self._prepared = _prepare(
+                path, settings, parallel=True, on_audio=lambda data: peaks.extend(_waveform(data))
+            )
+            self._peaks = peaks
+            self._source = source
+        track = self._prepared.analyze(settings)
+        elapsed = time.perf_counter() - started
+        data = {
+            "track": track.model_dump(mode="json"),
+            "lighting": lighting(track, hysteresis=hysteresis).model_dump(mode="json"),
+            "seconds": round(elapsed, 3),
+            "digest": digest,
+            "waveform": self._peaks,
+            "curve": _curve(track),
+        }
+        return json.dumps(data, allow_nan=False, separators=(",", ":")).encode()
+
+
+class _Server(ThreadingHTTPServer):
+    def __init__(self, port: int) -> None:
+        self.session = _Session()
+        super().__init__(("127.0.0.1", port), _Handler)
 
 
 class _Handler(BaseHTTPRequestHandler):
@@ -157,7 +180,8 @@ class _Handler(BaseHTTPRequestHandler):
                             raise ValueError
                         target_file.write(chunk)
                         remaining -= len(chunk)
-                result = _review(path, settings, hysteresis)
+                assert isinstance(self.server, _Server)
+                result = self.server.session.review(path, settings, hysteresis)
         except (ValueError, OSError, sf.SoundFileError):
             self._reply(b"Could not analyze this MP3. Check the recording.", "text/plain", 422)
             return
@@ -168,7 +192,7 @@ class _Handler(BaseHTTPRequestHandler):
 
 def create_server(port: int = 0) -> ThreadingHTTPServer:
     """Bind a listening workspace to a local port, selected by the OS when zero."""
-    return ThreadingHTTPServer(("127.0.0.1", port), _Handler)
+    return _Server(port)
 
 
 def main() -> None:

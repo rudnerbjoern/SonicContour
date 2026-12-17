@@ -6,7 +6,8 @@ import json
 import sys
 from pathlib import Path
 
-from .analyzer import analyze
+from .analyzer import analyze_file
+from .batch import analyze_batch
 from .lighting import LightingTrack, lighting
 from .models import Settings, Track
 
@@ -15,6 +16,9 @@ class _Options(argparse.Namespace):
     """Typed destination for the parser's path and numeric conversions."""
 
     file: Path | None
+    batch: list[Path] | None
+    workers: int | None
+    cache_dir: Path | None
     output: Path | None
     schema: bool
     lighting: bool
@@ -31,9 +35,16 @@ class _Options(argparse.Namespace):
 
 def _parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
-        prog="soniccontour", description="Analyze one MP3 offline and write UTF-8 JSON."
+        prog="soniccontour", description="Analyze MP3 files offline and write UTF-8 JSON."
     )
     parser.add_argument("file", nargs="?", type=Path, help="Path to the input MP3")
+    parser.add_argument(
+        "--batch", type=Path, nargs="+", metavar="MP3", help="Analyze a list of files in order"
+    )
+    parser.add_argument(
+        "--workers", type=int, help="Maximum concurrent files for --batch (1 runs sequentially)"
+    )
+    parser.add_argument("--cache-dir", type=Path, help="Opt in to a local analysis cache")
     parser.add_argument("--schema", action="store_true", help="Print the JSON schema")
     parser.add_argument(
         "-o", "--output", type=Path, help="Write a new .json file instead of stdout"
@@ -63,8 +74,9 @@ def _parser() -> argparse.ArgumentParser:
     return parser
 
 
-def _payload(options: _Options) -> bytes:
-    if options.file is None:
+def _payload(options: _Options) -> tuple[bytes, bool]:
+    failed = False
+    if options.schema:
         schema = (
             LightingTrack.model_json_schema() if options.lighting else Track.model_json_schema()
         )
@@ -73,8 +85,7 @@ def _payload(options: _Options) -> bytes:
         margin = 0.2 if options.hysteresis is None else options.hysteresis
         if not 0 <= margin < 0.5:
             raise ValueError("Hysteresis must be at least zero and less than 0.5.")
-        track = analyze(
-            options.file,
+        settings = Settings(
             interval_s=options.interval_s,
             min_change=options.min_change,
             min_beats=options.min_beats,
@@ -84,11 +95,37 @@ def _payload(options: _Options) -> bytes:
             bpm=options.bpm,
             bpm_range=(options.bpm_range[0], options.bpm_range[1]) if options.bpm_range else None,
         )
-        if options.lighting:
-            data = lighting(track, hysteresis=margin).model_dump_json(indent=2)
+        if options.batch:
+            rows: list[dict[str, object]] = []
+            for item in analyze_batch(
+                options.batch,
+                settings=settings,
+                workers=options.workers,
+                cache_dir=options.cache_dir,
+            ):
+                result: Track | LightingTrack | None = item.track
+                if item.track is not None and options.lighting:
+                    result = lighting(item.track, hysteresis=margin)
+                failed |= item.error is not None
+                rows.append(
+                    {
+                        "path": str(item.path),
+                        "track": result.model_dump(mode="json", exclude_unset=not options.lighting)
+                        if result
+                        else None,
+                        "error": item.error,
+                    }
+                )
+            data = json.dumps(rows, ensure_ascii=False, indent=2, allow_nan=False)
         else:
-            data = track.to_json(indent=2)
-    return (data + "\n").encode("utf-8")
+            assert options.file is not None
+            track = analyze_file(options.file, settings, options.cache_dir, parallel=True)
+            data = (
+                lighting(track, hysteresis=margin).model_dump_json(indent=2)
+                if options.lighting
+                else track.to_json(indent=2)
+            )
+    return (data + "\n").encode("utf-8"), failed
 
 
 def main() -> None:
@@ -101,19 +138,25 @@ def main() -> None:
     """
     parser = _parser()
     options = parser.parse_args(namespace=_Options())
-    if options.schema == (options.file is not None):
-        parser.error("Provide either an MP3 file or --schema.")
+    if sum((options.schema, options.file is not None, options.batch is not None)) != 1:
+        parser.error("Provide an MP3 file, --batch or --schema.")
+    if options.workers is not None and (not options.batch or options.workers < 1):
+        parser.error("--workers requires --batch and a positive integer.")
+    if options.schema and options.cache_dir is not None:
+        parser.error("--cache-dir requires an MP3 or --batch.")
     if options.hysteresis is not None and (not options.lighting or options.schema):
         parser.error("--hysteresis requires an MP3 and --lighting.")
     if options.output and options.output.suffix.lower() != ".json":
         parser.error("The output filename must end in .json.")
     try:
-        payload = _payload(options)
+        payload, failed = _payload(options)
         if options.output:
             with options.output.open("xb") as handle:
                 handle.write(payload)
         else:
             sys.stdout.buffer.write(payload)
+        if failed:
+            parser.exit(1)
     except (OSError, ValueError) as error:
         parser.exit(1, f"Error: {error}\n")
 

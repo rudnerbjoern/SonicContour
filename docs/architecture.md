@@ -32,8 +32,10 @@ All package modules live in [src/soniccontour](../src/soniccontour/).
 
 | Module | Responsibility |
 | --- | --- |
-| `__init__.py` | Export `analyze`, `Track`, `Settings`, `State` and `Change` |
-| `analyzer.py` | Validate settings and coordinate one analysis |
+| `__init__.py` | Export public analysis, playback and lighting APIs |
+| `analyzer.py` | Prepare one recording and apply settings to its features |
+| `batch.py` | Bound concurrent inputs by CPU and memory and collect ordered results |
+| `cache.py` | Verify content, settings and version and atomically store opt-in results |
 | `audio.py` | Decode, measure original audio, resample and extract rhythmic features |
 | `tempo.py` | Estimate pulse and sustained tempo regions and supply local analysis periods |
 | `contours.py` | Track gradual tempo motion and summarize long energy rises and falls |
@@ -55,6 +57,6 @@ The [djay example](integrations/djay-osc.md) keeps transport state separately fo
 
 ## Data ownership
 
-The analyzer opens the original recording for reading. Only the caller requests a saved analysis. A JSON result can identify the file, artist and title. Keep personal analyses and listening notes separate from test fixtures. Use [the synthetic demo](../examples/generate_demo.py) to reproduce behavior in bug reports.
+The analyzer opens the original recording for reading. By default it writes no files. The [optional cache](performance.md) stores validated results separately from user exports. A JSON result can identify the file, artist and title. Keep personal analyses and listening notes separate from test fixtures. Use [the synthetic demo](../examples/generate_demo.py) to reproduce behavior in bug reports.
 
 See [Analysis methods](algorithms.md), [Python API](python-api.md), [CLI](cli.md) and [JSON reference](json.md).

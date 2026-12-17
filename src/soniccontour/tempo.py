@@ -25,6 +25,13 @@ _MIN_LOCAL_QUALITY = 0.15
 _THRESHOLD_EPSILON = 1e-8
 
 
+# All local windows test the same candidates and harmonic distances.
+_TEMPI = np.arange(65.0, _PRIMARY_MAX + 1, 0.1)
+_LAGS = 60 * FPS / _TEMPI
+_DISTANCES = tuple(_LAGS * i for i in range(1, len(_LAG_WEIGHTS) + 1))
+_PRIOR = np.exp(-0.5 * (np.log2(_TEMPI / 120) / 0.77) ** 2)
+
+
 def _pulse(onset: FeatureArray) -> tuple[float | None, float]:
     """Estimate dominant BPM and normalized periodicity evidence."""
     if len(onset) < FPS * 2 or np.max(onset) < 0.12:
@@ -32,18 +39,19 @@ def _pulse(onset: FeatureArray) -> tuple[float | None, float]:
     if len(signal.find_peaks(onset, height=0.15, distance=FPS // 5)[0]) < 4:
         return None, 0.0
     # Autocorrelation at multiple beat distances helps reject subdivisions.
-    ac = signal.correlate(onset - onset.mean(), onset - onset.mean(), method="fft")
+    centered = onset - onset.mean()
+    ac = signal.correlate(centered, centered, method="fft")
     ac = ac[len(onset) - 1 :]
     if ac[0] < 1e-6:
         return None, 0.0
     ac = ndimage.gaussian_filter1d(ac / ac[0], 1)
-    tempi = np.arange(65.0, _PRIMARY_MAX + 1, 0.1)
-    lag = 60 * FPS / tempi
-    score = np.zeros_like(tempi)
-    for i, weight in enumerate(_LAG_WEIGHTS, 1):
-        score = score + weight * np.interp(lag * i, np.arange(len(ac)), ac, right=0)
+    lag = _LAGS
+    score = np.zeros_like(lag)
+    positions = np.arange(len(ac), dtype=np.float64)
+    for distance, weight in zip(_DISTANCES, _LAG_WEIGHTS, strict=True):
+        score += weight * np.interp(distance, positions, ac, right=0)
     # Favor tempos close to 120 BPM with a width of .77 octaves.
-    score *= np.exp(-0.5 * (np.log2(tempi / 120) / 0.77) ** 2)
+    score *= _PRIOR
     best = score.argmax()
     strength = float(score[best] / sum(_LAG_WEIGHTS))
     if strength < 0.045:

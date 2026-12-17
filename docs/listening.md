@@ -102,7 +102,10 @@ marks. The counts describe the entire recording.
 Change the minimum level difference, minimum hold in beats or persistence
 threshold, then select **Reanalyze**. Playback pauses while the app processes
 the same audio. The playhead and your marks stay in place. The elapsed time
-covers the analyzer call and excludes file transfer and waveform generation.
+includes the content check, analysis and initial waveform calculation. It excludes
+file transfer and browser rendering. The server keeps the latest feature snapshot
+and waveform in memory until another track replaces them or the server stops.
+For the same upload, changing energy thresholds reuses these measurements.
 **Save analysis** downloads the [standard analysis JSON](json.md) without
 listening marks. Keep tuning and evaluation tracks separate.
 

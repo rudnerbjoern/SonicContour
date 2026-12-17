@@ -88,6 +88,7 @@ Run `uv build` in this checkout. From a separate Python environment, install the
 
 ## Guides
 
+- [Faster analysis, batch processing, caching and benchmarks](docs/performance.md)
 - [Command line](docs/cli.md) · [Python API](docs/python-api.md) · [JSON fields](docs/json.md) · [Schema](src/soniccontour/track.schema.json)
 - [djay Pro, OSC and lighting](docs/integrations/djay-osc.md) · [Runnable examples](examples/)
 - [Algorithms and limits](docs/algorithms.md) · [Architecture](docs/architecture.md) · [Acceptance tests](tests/README.md)

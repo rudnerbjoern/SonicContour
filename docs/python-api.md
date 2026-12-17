@@ -20,9 +20,18 @@ with Path("analysis.json").open("x", encoding="utf-8") as output:
     output.write(track.to_json(indent=2))
 ```
 
-`analyze(path, *, interval_s=1.0, min_change=1.0, min_beats=2.0, persistent_beats=8.0, tempo_percent=5.0, tempo_seconds=8.0, bpm=None, bpm_range=None) -> Track` accepts a string or a path-like object yielding a string. All other arguments are keyword-only. You can pass them directly or unpack a validated `Settings` object as above. See the [settings table](cli.md#settings) for ranges and units.
+`analyze(path, *, interval_s=1.0, min_change=1.0, min_beats=2.0, persistent_beats=8.0, tempo_percent=5.0, tempo_seconds=8.0, bpm=None, bpm_range=None, cache_dir=None) -> Track` accepts a string or a path-like object yielding a string. All other arguments are keyword-only. You can pass them directly or unpack a validated `Settings` object as above. See the [settings table](cli.md#settings) for ranges and units.
 
 The analysis reads a local MP3, leaves it unchanged and returns an immutable result. Invalid settings, invalid paths and unreadable audio can raise `ValueError`. Saving JSON is a separate operation. Opening a file in exclusive creation mode (`"x"`) protects existing output and raises `FileExistsError` on a name collision.
+
+## Repeated analysis
+
+Use `prepare(path, settings=None) -> PreparedTrack` to capture a recording in
+memory and `prepared.analyze(settings=None) -> Track` to adjust the thresholds.
+For a collection, `analyze_batch(paths, *, settings=None, workers=None, cache_dir=None)`
+returns a list of `BatchResult` objects. Each contains `path`, `track` and `error`.
+Specify a private `cache_dir` for persistent results with either `analyze` or
+`analyze_batch`. See [examples and cache invalidation](performance.md).
 
 ## Tempo selection
 
