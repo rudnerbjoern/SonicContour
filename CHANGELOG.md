@@ -13,6 +13,8 @@
   that checks version updates in a temporary checkout before opening a pull request.
 - Added [commit-message guidelines](.github/commit-message-instructions.md)
   for contributors, coding agents and the release helper.
+- Updated the [roadmap](ROADMAP.md) to reflect completed batch processing and
+  caching and the next validation and performance goals.
 
 ## 0.1.0 — 2026-12-17
 
