@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.1.0 — Unreleased
+## 0.1.0 — 2026-12-17
 
 SonicContour's first release lets you analyze an MP3 offline and use the saved
 result to follow changes in musical intensity during playback.
