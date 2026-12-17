@@ -1,0 +1,213 @@
+{
+  "schema_version": "1.0",
+  "file": {
+    "name": "demo.mp3",
+    "title": "Four-beat break",
+    "artist": "SonicContour",
+    "duration_s": 22.0,
+    "sample_rate_hz": 12000,
+    "bitrate_kbps": 18.9,
+    "channels": 1,
+    "rms_dbfs": -16.214,
+    "peak_dbfs": -9.245,
+    "integrated_lufs": -18.695
+  },
+  "settings": {
+    "interval_s": 1.0,
+    "min_change": 1.0,
+    "min_beats": 2.0,
+    "persistent_beats": 8.0,
+    "tempo_percent": 5.0,
+    "tempo_seconds": 8.0
+  },
+  "bpm": {
+    "average": 120.0,
+    "quality": 1.0,
+    "changes": []
+  },
+  "key": {
+    "name": "D major",
+    "camelot": "10B",
+    "quality": 0.799,
+    "alternatives": [
+      {
+        "name": "D minor",
+        "camelot": "7A",
+        "quality": 0.756
+      }
+    ],
+    "changes": []
+  },
+  "energy": {
+    "global_level": 4.49,
+    "minimum": 1.0,
+    "maximum": 5.177,
+    "relative_center": 3.101,
+    "relative_span": 3.0,
+    "window_mode": "beats",
+    "flow": [
+      {
+        "time": 0.0,
+        "level": 4.506,
+        "relative": 96.83,
+        "activity": 32.56
+      },
+      {
+        "time": 1.0,
+        "level": 4.521,
+        "relative": 97.33,
+        "activity": 31.47
+      },
+      {
+        "time": 2.0,
+        "level": 4.479,
+        "relative": 95.93,
+        "activity": 28.86
+      },
+      {
+        "time": 3.0,
+        "level": 4.45,
+        "relative": 94.97,
+        "activity": 27.6
+      },
+      {
+        "time": 4.0,
+        "level": 4.462,
+        "relative": 95.37,
+        "activity": 28.39
+      },
+      {
+        "time": 5.0,
+        "level": 4.472,
+        "relative": 95.7,
+        "activity": 29.14
+      },
+      {
+        "time": 6.0,
+        "level": 4.474,
+        "relative": 95.77,
+        "activity": 29.42
+      },
+      {
+        "time": 7.0,
+        "level": 4.518,
+        "relative": 97.23,
+        "activity": 31.01
+      },
+      {
+        "time": 8.0,
+        "level": 4.934,
+        "relative": 100.0,
+        "activity": 64.98
+      },
+      {
+        "time": 9.0,
+        "level": 1.405,
+        "relative": 0.0,
+        "activity": 41.14
+      },
+      {
+        "time": 10.0,
+        "level": 4.093,
+        "relative": 83.07,
+        "activity": 77.91
+      },
+      {
+        "time": 11.0,
+        "level": 4.516,
+        "relative": 97.17,
+        "activity": 37.27
+      },
+      {
+        "time": 12.0,
+        "level": 4.474,
+        "relative": 95.77,
+        "activity": 29.42
+      },
+      {
+        "time": 13.0,
+        "level": 4.518,
+        "relative": 97.23,
+        "activity": 31.01
+      },
+      {
+        "time": 14.0,
+        "level": 4.479,
+        "relative": 95.93,
+        "activity": 28.88
+      },
+      {
+        "time": 15.0,
+        "level": 4.45,
+        "relative": 94.97,
+        "activity": 27.61
+      },
+      {
+        "time": 16.0,
+        "level": 4.462,
+        "relative": 95.37,
+        "activity": 28.39
+      },
+      {
+        "time": 17.0,
+        "level": 4.472,
+        "relative": 95.7,
+        "activity": 29.14
+      },
+      {
+        "time": 18.0,
+        "level": 4.474,
+        "relative": 95.77,
+        "activity": 29.42
+      },
+      {
+        "time": 19.0,
+        "level": 4.518,
+        "relative": 97.23,
+        "activity": 31.01
+      },
+      {
+        "time": 20.0,
+        "level": 4.479,
+        "relative": 95.93,
+        "activity": 28.88
+      },
+      {
+        "time": 21.0,
+        "level": 4.453,
+        "relative": 95.07,
+        "activity": 28.11
+      }
+    ],
+    "changes": [
+      {
+        "time": 8.16,
+        "start_s": 8.16,
+        "end_s": 8.16,
+        "duration_s": 0.0,
+        "effect_s": 2.01,
+        "before": 4.47,
+        "after": 1.0,
+        "delta": -3.47,
+        "direction": "down",
+        "kind": "step",
+        "persistent": false,
+        "rate_per_s": null
+      },
+      {
+        "time": 10.17,
+        "start_s": 10.17,
+        "end_s": 10.17,
+        "duration_s": 0.0,
+        "effect_s": 11.83,
+        "before": 1.0,
+        "after": 4.482,
+        "delta": 3.482,
+        "direction": "up",
+        "kind": "step",
+        "persistent": true,
+        "rate_per_s": null
+      }
+    ]
+  }
+}

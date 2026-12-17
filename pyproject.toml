@@ -1,0 +1,86 @@
+[build-system]
+requires = ["hatchling>=1.27"]
+build-backend = "hatchling.build"
+
+[project]
+name = "soniccontour"
+version = "0.1.0"
+description = "Offline MP3 analysis for musical energy, tempo, key and intensity transitions"
+readme = "README.md"
+requires-python = ">=3.12"
+license = "GPL-3.0-only"
+license-files = ["LICENSE"]
+keywords = ["audio", "music-information-retrieval", "energy", "bpm", "key-detection"]
+classifiers = [
+    "Programming Language :: Python :: 3 :: Only",
+    "Operating System :: Microsoft :: Windows",
+    "Operating System :: POSIX :: Linux",
+    "Topic :: Multimedia :: Sound/Audio :: Analysis",
+    "Typing :: Typed",
+]
+dependencies = [
+    "numpy>=2.1",
+    "scipy>=1.14",
+    "soundfile>=0.13",
+    "mutagen>=1.47",
+    "pyloudnorm>=0.2",
+    "pydantic>=2.11,<3",
+]
+
+[project.scripts]
+soniccontour = "soniccontour.cli:main"
+
+[dependency-groups]
+dev = [
+    "coverage[toml]>=7.10",
+    "hatchling>=1.27",
+    "jsonschema>=4.22",
+    "pre-commit>=4.3",
+    "pyright>=1.1.405",
+    "pytest>=9",
+    "pytest-cov>=7",
+    "ruff>=0.14",
+    "scipy-stubs>=1.18.1.1",
+]
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/soniccontour"]
+
+[tool.hatch.build.targets.sdist]
+include = [
+    "/src/soniccontour", "/examples", "/tests", "/typings", "/docs",
+    "/README.md", "/CHANGELOG.md", "/ROADMAP.md",
+    "/CONTRIBUTING.md", "/SECURITY.md", "/LICENSE", "/pyproject.toml", "/uv.lock",
+    "/.github/workflows/checks.yml", "/.pre-commit-config.yaml", "/.python-version",
+]
+exclude = ["**/__pycache__/**", "**/*.pyc", "**/*.mp3", "**/*.wav"]
+
+[tool.pyright]
+include = ["src/soniccontour"]
+typeCheckingMode = "strict"
+pythonVersion = "3.12"
+stubPath = "typings"
+venvPath = "."
+venv = ".venv"
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+extend-exclude = [".tools", ".local-validation"]
+
+[tool.ruff.lint]
+select = ["E4", "E7", "E9", "F", "I", "UP", "B", "ANN"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]
+addopts = "--strict-markers --strict-config"
+
+[tool.coverage.run]
+source = ["soniccontour"]
+relative_files = true
+
+[tool.coverage.report]
+fail_under = 90
+precision = 2
+show_missing = true

@@ -1,0 +1,92 @@
+name: Check SonicContour
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pull-requests: read
+
+jobs:
+  verify:
+    name: Python on ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: ${{ runner.os == 'Linux' && '0' || '1' }}
+      - name: Scan for secrets
+        if: runner.os == 'Linux'
+        uses: gitleaks/gitleaks-action@e0c47f4f8be36e29cdc102c57e68cb5cbf0e8d1e # v3.0.0
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          GITLEAKS_VERSION: '8.30.1'
+          GITLEAKS_ENABLE_COMMENTS: 'false'
+          GITLEAKS_ENABLE_UPLOAD_ARTIFACT: 'false'
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: "0.13.17"
+      - name: Install pinned Python
+        run: uv python install
+      - name: Match the release branch to the package version
+        if: runner.os == 'Linux' && github.event_name == 'pull_request' && startsWith(github.head_ref, 'release/')
+        run: python3 -I .github/scripts/release.py check-version
+      - name: Install locked dependencies and package
+        run: uv sync --locked
+      - run: uv run --locked ruff check .
+      - run: uv run --locked ruff format --check .
+      - run: uv run --locked pyright
+      - run: uv run --locked pytest tests .github/scripts --cov=soniccontour --cov-report=term-missing --cov-fail-under=90
+      - run: uv build
+      - name: Check the wheel outside the source tree
+        shell: bash
+        run: |
+          set -eu
+          version="$(uv version --short)"
+          wheel="$PWD/dist/soniccontour-${version}-py3-none-any.whl"
+          test -s "$wheel"
+          test -s "dist/soniccontour-${version}.tar.gz"
+          python_version="$(tr -d '\r\n' < .python-version)"
+          cd "$RUNNER_TEMP"
+          uv run --no-project --python "$python_version" --with "$wheel" soniccontour --schema > schema.json
+          uv run --no-project --python "$python_version" --with "$wheel" python - <<'PY'
+          import json
+          from importlib.resources import files
+          from pathlib import Path
+          from soniccontour import Track
+
+          package = files("soniccontour")
+          assert package.joinpath("py.typed").is_file()
+          schema = json.loads(package.joinpath("track.schema.json").read_bytes())
+          assert schema == Track.model_json_schema() == json.loads(Path("schema.json").read_bytes())
+          PY
+      - name: Keep the tested release packages
+        if: runner.os == 'Linux' && github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: soniccontour-${{ github.sha }}
+          path: |
+            dist/*.whl
+            dist/*.tar.gz
+          if-no-files-found: error
+          overwrite: true
+
+  pr-checks:
+    name: PR checks
+    if: always() && github.event_name == 'pull_request'
+    needs: verify
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - name: Require all verification jobs
+        env:
+          RESULT: ${{ needs.verify.result }}
+        run: test "$RESULT" = success

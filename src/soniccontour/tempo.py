@@ -1,0 +1,408 @@
+# SPDX-License-Identifier: GPL-3.0-only
+"""Periodicity in the positive spectral flux and sustained tempo regions."""
+
+from typing import Literal
+
+import numpy as np
+from scipy import ndimage, signal
+
+from .audio import FPS, AudioArray, FeatureArray
+from .models import Settings, Tempo, TempoSection
+
+type WindowMode = Literal["beats", "seconds", "mixed"]
+
+# Each lag weight corresponds to the next integer multiple of a beat.
+_LAG_WEIGHTS = (1.0, 0.85, 0.42, 0.65, 0.22, 0.30, 0.18, 0.42)
+_PULSE_SPANS = (1, 2, 4, 8, 16, 32, 64)
+# Autocorrelation establishes the primary pulse. Faster counts are eligible
+# as double time only with spectral support from the recording.
+_PRIMARY_MAX = 195
+_DOUBLE_MAX = 250
+_OBSERVATION_SECONDS = 0.25
+_MIN_GLOBAL_QUALITY = 0.13
+_MIN_LOCAL_QUALITY = 0.15
+# Allow numerical noise at exact duration and percentage thresholds.
+_THRESHOLD_EPSILON = 1e-8
+
+
+def _pulse(onset: FeatureArray) -> tuple[float | None, float]:
+    """Estimate dominant BPM and normalized periodicity evidence."""
+    if len(onset) < FPS * 2 or np.max(onset) < 0.12:
+        return None, 0.0
+    if len(signal.find_peaks(onset, height=0.15, distance=FPS // 5)[0]) < 4:
+        return None, 0.0
+    # Autocorrelation at multiple beat distances helps reject subdivisions.
+    ac = signal.correlate(onset - onset.mean(), onset - onset.mean(), method="fft")
+    ac = ac[len(onset) - 1 :]
+    if ac[0] < 1e-6:
+        return None, 0.0
+    ac = ndimage.gaussian_filter1d(ac / ac[0], 1)
+    tempi = np.arange(65.0, _PRIMARY_MAX + 1, 0.1)
+    lag = 60 * FPS / tempi
+    score = np.zeros_like(tempi)
+    for i, weight in enumerate(_LAG_WEIGHTS, 1):
+        score = score + weight * np.interp(lag * i, np.arange(len(ac)), ac, right=0)
+    # Favor tempos close to 120 BPM with a width of .77 octaves.
+    score *= np.exp(-0.5 * (np.log2(tempi / 120) / 0.77) ** 2)
+    best = score.argmax()
+    strength = float(score[best] / sum(_LAG_WEIGHTS))
+    if strength < 0.045:
+        return None, 0.0
+    # Refine the period over longer spans, while retaining the local maximum.
+    anchors: list[tuple[float, int, float]] = []
+    for i in _PULSE_SPANS:
+        center = lag[best] * i
+        half = max(3, round(center * 0.006))
+        if center + half >= min(len(ac) * 0.75, len(ac) - 2):
+            break
+        lo = round(center) - half
+        k = lo + int(ac[lo : round(center) + half + 1].argmax())
+        if ac[k] > 0.025:
+            offset = 0.5 * (ac[k - 1] - ac[k + 1]) / max(1e-9, 2 * ac[k] - ac[k - 1] - ac[k + 1])
+            anchors.append((float(k + np.clip(offset, -0.5, 0.5)), i, float(ac[k])))
+    period = lag[best]
+    if anchors:
+        distance, count, value = np.asarray(anchors).T
+        period = np.average(distance / count, weights=value * count)
+    bpm = round(float(FPS * 60 / period), 2)
+    return bpm, round(min(1.0, strength * 2.5), 3)
+
+
+def _consistent(value: float, reference: float) -> float:
+    """Treat exact octave shifts as subdivisions of the current tempo."""
+    if abs(value * 2 / reference - 1) < 0.04:
+        return value * 2
+    if abs(value / (2 * reference) - 1) < 0.04:
+        return value / 2
+    return value
+
+
+def tempo_sections(
+    times: FeatureArray, rates: FeatureArray, duration: float, settings: Settings
+) -> tuple[TempoSection, ...]:
+    """Backdate each confirmed change to its first changed observation.
+
+    Parameters
+    ----------
+    times, rates : ndarray
+        Paired observations in source seconds and beats per minute.
+    duration : float
+        Decoded duration in seconds.
+    settings : Settings
+        Required tempo change in percent and minimum hold in seconds.
+
+    Returns
+    -------
+    tuple of TempoSection
+        All stable sections, or an empty tuple if no change was confirmed.
+    """
+    if not len(rates):
+        return ()
+    minimum = settings.tempo_seconds
+    threshold = settings.tempo_percent
+    first = np.median(rates[times < times[0] + min(4, minimum / 2)])
+    starts = [0.0]
+    values = [[float(first)]]
+    candidate: list[tuple[float, float]] = []
+    for t, value in zip(times, rates, strict=True):
+        ref = float(np.median(values[-1][-32:]))
+        current = _consistent(float(value), ref)
+        # A return to a confirmed baseline closes the excursion symmetrically
+        # (120 -> 126 -> 120 is +5 %, then -4.76 %).
+        returning = len(values) > 1 and abs(current - np.median(values[-2])) < 0.5
+        if abs(current - ref) * 100 + _THRESHOLD_EPSILON < threshold * ref and not returning:
+            candidate.clear()
+            values[-1].append(current)
+            continue
+        if candidate and (
+            (current - ref) * (candidate[0][1] - ref) < 0 or t - candidate[-1][0] > 1.5
+        ):
+            candidate.clear()
+        candidate.append((float(t), current))
+        if (
+            min(duration, t + _OBSERVATION_SECONDS) - candidate[0][0]
+            >= minimum - _THRESHOLD_EPSILON
+        ):
+            # A brief opening pattern can suggest another beat division. Require
+            # enough source time to establish the initial region as well.
+            if candidate[0][0] - starts[-1] < minimum - _THRESHOLD_EPSILON:
+                values[-1] = [v for _, v in candidate]
+                candidate.clear()
+                continue
+            starts.append(candidate[0][0])
+            values.append([v for _, v in candidate])
+            candidate.clear()
+    if len(starts) == 1:
+        return ()
+    return tuple(
+        TempoSection(
+            start_s=a, end_s=b, bpm=round(float(np.median(v)), 2), kind="step" if a else "stable"
+        )
+        for a, b, v in zip(starts, starts[1:] + [duration], values, strict=True)
+    )
+
+
+def _steady_pulses(
+    onset: FeatureArray, duration: float
+) -> tuple[FeatureArray, FeatureArray] | None:
+    # A sparse, clean click/kick train permits finer boundary estimates than
+    # a sliding autocorrelation. Use it only with strong inter-onset agreement.
+    peaks, _ = signal.find_peaks(onset, height=np.max(onset) * 0.48, distance=round(FPS * 0.27))
+    if len(peaks) < 8 or peaks[0] > FPS or peaks[-1] < (duration - 1) * FPS:
+        return None
+    intervals = np.diff(peaks) / FPS
+    periods = ndimage.median_filter(intervals, 5, mode="nearest")
+    if np.mean((abs(intervals - periods) < 0.025) & (periods > 0.30) & (periods < 0.94)) < 0.94:
+        return None
+    # Average across intervals in the same tempo run to reduce 10 ms quantization.
+    bounds = [0, *(np.flatnonzero(abs(np.diff(periods)) > 0.014) + 1), len(periods)]
+    rates = np.zeros(len(periods))
+    for a, b in zip(bounds, bounds[1:], strict=False):
+        if b - a < 3:
+            return None
+        valid = intervals[a:b][abs(intervals[a:b] - periods[a:b]) <= 0.015]
+        if not len(valid):
+            return None
+        estimate = 60 / valid.mean()
+        rates[a:b] = round(estimate) if abs(estimate - round(estimate)) < 0.18 else estimate
+    times = np.arange(0, duration, _OBSERVATION_SECONDS)
+    indices = np.searchsorted(peaks[1:-1] / FPS, times + 0.05)
+    return times, rates[indices]
+
+
+def _long_pattern(power: AudioArray, fast: float) -> bool:
+    """Check whether drum accents repeat more clearly over a slower bar."""
+    # Compare like instruments across bars. A regular high-frequency pulse
+    # can mask a slower bass or snare pattern in the combined onset signal.
+    lags = np.array([2, 4, 8, 16]) * (60 * FPS / fast)
+    if len(power) < 3 * lags[-1]:
+        return False
+    # Compress power above about -37 dB, then keep attacks in each band.
+    attacks = np.maximum(0, np.diff(np.log1p(5000 * power), axis=0))
+    evidence = np.zeros(4)
+    count = 0
+    for band in attacks.T:
+        centered: FeatureArray = np.asarray(band - band.mean(), dtype=np.float64)
+        ac = signal.correlate(centered, centered, method="fft")[len(band) - 1 :]
+        if ac[0] < 1e-6:
+            continue
+        # Smooth over 12 ms to accommodate frame rounding and drum timing.
+        regularity = ndimage.gaussian_filter1d(ac / ac[0], 1.2)
+        evidence += np.interp(lags, np.arange(len(ac)), regularity)
+        count += 1
+    two, four, eight, sixteen = evidence / max(count, 1)
+    # Require a clear, repeatable accent pattern. Prefer the slower reading
+    # if one or two slow bars beat a fast bar by 15%, or if the apparent
+    # fast backbeat is particularly weak compared with the full bar.
+    return bool(max(eight, sixteen) > max(0.10, 1.15 * four) or (four > 0.1 and two < 0.4 * four))
+
+
+def _meter(
+    onset: FeatureArray,
+    reference: float,
+    preferred: tuple[float, float] | None,
+    power: AudioArray | None,
+) -> tuple[float, tuple[float, ...], float | None]:
+    """Resolve competing interpretations of the same regular subdivision.
+
+    Autocorrelation can favor every third or fourth attack in a syncopated
+    pattern. Look for an independent peak at the faster beat and its eighth
+    notes. A strong subdivision by itself is insufficient to double the BPM.
+    """
+    # Compare medians across overlapping excerpts. A single whole-track FFT can erase a
+    # stable beat after edits that shift its phase or a different-tempo bridge.
+    # A 24-second excerpt contains at least 26 beats even at the low bound.
+    length = min(len(onset), 24 * FPS)
+    count = 1 + int(np.ceil((len(onset) - length) / (length / 2)))
+    size = 60 * FPS  # one bin per BPM with zero padding
+    low, high = 65, 2 * _DOUBLE_MAX
+    magnitudes = np.zeros((count, high + 2))
+    window = np.hanning(length)
+    for i, start in enumerate(np.linspace(0, len(onset) - length, count, dtype=int)):
+        excerpt = onset[start : start + length]
+        magnitudes[i] = np.abs(np.fft.rfft((excerpt - excerpt.mean()) * window, n=size))[: high + 2]
+    amplitude = np.median(magnitudes, axis=0)
+
+    def peak(rate: float) -> float:
+        # Allow one natural frequency bin for leakage and clock variation.
+        radius = max(1, round(size / length))
+        i = round(rate)
+        return float(amplitude[max(0, i - radius) : i + radius + 1].max())
+
+    # Interpolate around the peak to avoid quantizing to whole FFT bins.
+    index = low + int(amplitude[low : high + 1].argmax())
+    left, center, right = amplitude[index - 1 : index + 2]
+    offset = 0.5 * (right - left) / max(1e-12, 2 * center - left - right)
+    strongest = float(index + np.clip(offset, -0.5, 0.5))
+    fast = strongest / 2
+    # A pulse above the primary range can be counted in half time. The
+    # subdivision still matters when rejecting spurious local triplet rates.
+    common_grid = 130 <= fast <= _DOUBLE_MAX and any(
+        abs(reference / (fast * ratio) - 1) < 0.02 for ratio in (0.5, 2 / 3, 1)
+    )
+    grid = fast if common_grid else None
+    selected = reference
+    if common_grid:
+        faster = peak(fast)
+        alias = max(peak(fast / 2), peak(fast * 2 / 3))
+        # A 15% lead and a 10% amplitude floor reject near-ties and weak overtones.
+        if faster > 1.15 * alias and faster >= 0.10 * peak(strongest):
+            slow = fast > _PRIMARY_MAX or (power is not None and _long_pattern(power, fast))
+            # Retain the long-baseline estimate when it agrees with half time.
+            if not (slow and abs(reference * 2 - fast) < 0.5):
+                selected = round(fast / 2 if slow else fast, 2)
+
+    candidates: list[float] = []
+    for value in (selected, reference, selected / 2, selected * 2, grid or selected):
+        if not 65 <= value <= _DOUBLE_MAX:
+            continue
+        if value > _PRIMARY_MAX and peak(value) < 0.10 * peak(strongest):
+            continue
+        if all(abs(value / other - 1) > 0.02 for other in candidates):
+            candidates.append(round(value, 2))
+    if preferred:
+        lo, hi = preferred
+        selected = next((v for v in candidates if lo <= v <= hi), selected)
+    return selected, tuple(v for v in candidates if v != selected), grid
+
+
+def window_beats(
+    onset: FeatureArray, power: AudioArray, settings: Settings, measured: Tempo
+) -> float:
+    """Choose a stable measurement span for equivalent counting rates.
+
+    Parameters
+    ----------
+    onset, power : ndarray
+        Broadband attack strengths and separate band powers on the rhythm grid.
+    settings : Settings
+        Optional tempo hints or fixed source tempo.
+    measured : Tempo
+        Reported pulse, including any confirmed sections.
+
+    Returns
+    -------
+    float
+        Number of reported beats per energy window. A fixed tempo remains
+        exact. Only a factor of two can change its measurement span.
+    """
+    bpm = measured.average
+    if bpm is None or measured.changes:
+        return 1.0
+    if bpm > _PRIMARY_MAX:
+        return 2.0
+    if settings.bpm is None and settings.bpm_range is None:
+        return 1.0
+    # With a supplied counting rate, recover the same octave that automatic
+    # analysis would use. Do not copy its absolute rate or local changes.
+    base, quality = _pulse(onset)
+    if base is not None and quality >= _MIN_GLOBAL_QUALITY:
+        natural, _, _ = _meter(onset, base, None, power)
+        if abs(bpm / natural - 2) < 0.04:
+            return 2.0
+        if abs(2 * bpm / natural - 1) < 0.02:
+            return 0.5
+    return 1.0
+
+
+def _local_pulse(onset: FeatureArray, reference: float, grid: float | None) -> float:
+    """Reject third-attack aliases only where the local grid supports them."""
+    rate, quality = _pulse(onset)
+    if rate is None or quality <= _MIN_LOCAL_QUALITY:
+        return np.nan
+    rate = _consistent(rate, reference)
+    if grid is None or abs(rate / reference - 1) < 0.04:
+        return rate
+    # Map a different division of the same rhythmic grid back to the
+    # chosen beat. A genuine tempo change can still leave this grid.
+    factors = (0.75, 4 / 3, 1.5, 2 / 3)
+    factor = min(factors, key=lambda x: abs(rate * x - reference))
+    if abs(rate * factor / reference - 1) >= 0.025:
+        return rate
+    t = np.arange(len(onset)) / (60 * FPS)
+    windowed = (onset - onset.mean()) * np.hanning(len(onset))
+
+    def evidence(bpm: float) -> float:
+        return float(abs(np.sum(windowed * np.exp(-2j * np.pi * bpm * t))))
+
+    if evidence(2 * grid) > 1.25 * max(evidence(rate), evidence(2 * rate)):
+        return rate * factor
+    return rate
+
+
+def tempo(
+    onset: FeatureArray, duration: float, settings: Settings, *, power: AudioArray | None = None
+) -> tuple[Tempo, FeatureArray, WindowMode]:
+    """Estimate global tempo, local beat periods and fallback usage.
+
+    Parameters
+    ----------
+    onset : ndarray
+        One onset strength per rhythm frame.
+    duration : float
+        Track length in seconds.
+    settings : Settings
+        Controls for sustained changes and optional preferred range or fixed BPM.
+        A fixed rate has zero measured quality and no sections.
+    power : ndarray, optional
+        Band powers on the onset grid for comparing accent patterns.
+
+    Returns
+    -------
+    Tempo
+        Overall BPM, evidence and any detected tempo sections.
+    ndarray
+        Seconds per beat for every rhythm frame. The fallback is 0.5 s.
+    str
+        Window mode for downstream energy measurements.
+    """
+    if settings.bpm is not None:
+        manual = Tempo(average=settings.bpm, quality=0.0, changes=())
+        return manual, np.full(len(onset), 60 / settings.bpm), "beats"
+    base, quality = _pulse(onset)
+    if base is None or quality < _MIN_GLOBAL_QUALITY:
+        return Tempo(average=None, quality=0, changes=()), np.full(len(onset), 0.5), "seconds"
+    pulses = _steady_pulses(onset, duration)
+    if pulses is not None:
+        times, rates = pulses
+        measured = round(float(np.median(rates)), 2)
+        base, alternatives, _ = _meter(onset, measured, settings.bpm_range, power)
+        rates = rates * (base / measured)
+        valid = np.ones(len(times), dtype=bool)
+    else:
+        base, alternatives, grid = _meter(onset, base, settings.bpm_range, power)
+        times = np.arange(0, duration, _OBSERVATION_SECONDS)
+        # Re-evaluate the pulse once per half second and carry each estimate forward.
+        local: list[float] = []
+        for t in times[::2]:
+            radius = round(min(3.0, max(1.5, settings.tempo_seconds * 0.35)) * FPS)
+            center = round(t * FPS)
+            segment = onset[max(0, center - radius) : center + radius]
+            local.append(_local_pulse(segment, base, grid))
+        rates = np.repeat(local, 2)[: len(times)]
+        valid = np.isfinite(rates)
+        if valid.any():
+            rates = np.interp(times, times[valid], rates[valid])
+            rates = ndimage.median_filter(rates, size=7, mode="nearest")
+            # Avoid accumulating tempo changes across protracted unmetered passages.
+            valid = ndimage.maximum_filter1d(valid, 5)
+    sections = tempo_sections(times[valid], rates[valid], duration, settings)
+    periods = np.full(len(onset), 60 / base)
+    if sections:
+        contributions: list[float] = []
+        for section in sections:
+            if section.bpm is None:
+                raise ValueError("A detected tempo section must have a BPM estimate.")
+            contributions.append(section.bpm * (section.end_s - section.start_s))
+            periods[round(section.start_s * FPS) : round(section.end_s * FPS)] = 60 / section.bpm
+        base = round(sum(contributions) / duration, 2)
+    mode: WindowMode = "beats"
+    if not valid.all():
+        bad = np.repeat(~valid, FPS // 4)
+        periods[: min(len(bad), len(periods))][bad[: len(periods)]] = 0.5
+        mode = "mixed" if valid.any() else "seconds"
+    return (
+        Tempo(average=base, quality=quality, changes=sections, alternatives=alternatives),
+        periods,
+        mode,
+    )

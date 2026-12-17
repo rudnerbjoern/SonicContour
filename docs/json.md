@@ -1,0 +1,132 @@
+# JSON reference
+
+SonicContour 0.1.0 reads and writes analysis format **1.0**. The version is a string. Package and data versions are independent.
+
+- [Complete synthetic example](../tests/fixtures/demo-v1.json)
+- [Machine-readable schema](../src/soniccontour/track.schema.json)
+- [Python serialization and loading](python-api.md#serialization)
+
+The CLI writes one UTF-8 JSON document per successful analysis. Export the schema with `soniccontour --schema`. The playback and OSC examples print individual state and event objects on separate lines.
+
+Earlier 1.0 files remain readable. Loading a saved result preserves its original energy levels. Reanalyze the recording to apply the updated calibration and tempo selection. New optional fields may require an updated reader if a consumer rejects unknown keys.
+
+## Lighting format
+
+The optional export has `format` set to `soniccontour-lighting-v1`. Its `file`,
+`settings`, `bpm` and `key` come from the standard analysis. The top-level
+`hysteresis` stores the margin. `energy` contains integer `global_level`,
+`minimum` and `maximum`, plus `flow` and `changes`. The global summary rounds
+to the nearest integer, with ties rounded up. The extrema describe the held
+control levels. Times, durations, rates, thresholds and BPM keep their precision.
+
+Read `flow` in time order. It includes overview times, event boundaries,
+interpolated stage crossings and the recording end. Hold `level` from each
+point until the next point. A stage crossing between samples can be significant
+even when it is absent from the filtered event list. Relative energy and
+activity are rounded percentages from 0 to 100. The Python query interpolates
+these percentages and rounds the result.
+
+The initial stage is the nearest integer. A margin of 0.2 raises the upward
+threshold from 6.5 to 6.7 and lowers the downward threshold to 6.3. With a
+positive margin, points within half an energy window of an abrupt step use the corresponding
+side of the step to avoid early switching from a blended overview sample.
+A step crosses multiple stages at once. A ramp can cross them one by one.
+
+Each retained event keeps the detected start, end, duration and persistence.
+`delta` equals integer `after` minus integer `before`. A ramp's `rate_per_s`
+uses that difference. Events with zero difference are omitted. Use
+`soniccontour --lighting --schema` for the lighting schema. The following
+sections describe the standard analysis.
+
+## Top-level fields
+
+| Field | Contents |
+| --- | --- |
+| `schema_version` | `"1.0"` |
+| `file` | Technical measurements and descriptive metadata |
+| `settings` | Effective [analysis settings](cli.md#settings) using Python keyword names |
+| `bpm` | Track tempo, quality and tempo sections |
+| `key` | Track key, quality, alternatives and key sections |
+| `energy` | Summary, sampled flow and transitions |
+
+All positions and durations use seconds in the original recording, starting at the first decoded sample. Lists of observations, events and sections are ordered by source time. An empty change list means the analyzer detected no change. Optional measurements use `null` when unavailable. Preserve nullable fields and avoid adding application-specific fields to the schema. Store application state separately.
+
+## File
+
+| Field | Unit or meaning |
+| --- | --- |
+| `name`, `title`, `artist` | Filename and optional title and artist. These can identify the recording. |
+| `duration_s` | Decoded duration in seconds |
+| `sample_rate_hz`, `channels` | Original sample rate in Hz and number of channels |
+| `bitrate_kbps` | Stream bitrate in kbit/s when available |
+| `rms_dbfs`, `peak_dbfs` | RMS and decoded sample peak in dBFS, or null without a finite level |
+| `integrated_lufs` | Integrated loudness in LUFS, or null when unavailable |
+
+## Tempo and key
+
+- `bpm.main` gives the rate of the longest stable section on tracks with ramps. Otherwise it equals `bpm.average`. Older files can omit it.
+- `bpm.average` gives the representative BPM, weighted by duration across sections and ramps. Unknown BPM is null.
+- `bpm.changes` contains constant sections with `start_s`, `end_s`, `bpm` and `kind`. A `stable` section can open the track or follow a ramp. A `step` starts a new rate at its boundary. Earlier sections can omit `kind`.
+- `bpm.ramps` contains continuous tempo changes. Each has `kind` set to `ramp`, `direction` (`up` or `down`), `start_s`, `end_s` and ordered `points` with `time` and `bpm`. Use linear interpolation between consecutive points, including both endpoints. Outside ramps use the current section, falling back to the average.
+
+`bpm.alternatives` lists other plausible pulse rates in BPM when available. They are counting choices, not extra sections. The field defaults to an empty list. `settings.bpm_range` is a preferred pair of bounds. A non-null `settings.bpm` identifies a fixed tempo. Its measured quality is zero and there are no tempo changes.
+
+`key.name` includes the mode, for example `"D major"`. Its `camelot` value is `"10B"`. Each entry in `key.alternatives` has `name`, `camelot` and `quality`. Each entry in `key.changes` also has `start_s` and `end_s`. Well-supported local keys can appear even when there is no reliable global key.
+
+The `quality` fields in `bpm` and `key` range from 0 to 1. [Analysis methods](algorithms.md) explains the distinct, uncalibrated scores.
+
+## Energy
+
+| Field | Interpretation |
+| --- | --- |
+| `global_level` | Track-wide estimate on the common 1–10 scale |
+| `minimum`, `maximum` | Lowest and highest detailed local levels before sampling the overview |
+| `relative_center`, `relative_span` | Center and span on the detector scale before absolute calibration |
+| `window_beats` | Beats per short energy window in metered sections. Older results default to 1. A value of 2 groups double-time beats in pairs. |
+| `window_mode` | `"beats"` for tempo-based windows, `"seconds"` for fixed windows or `"mixed"` for a combination |
+| `flow` | One or more samples, starting at zero and spaced by `interval_s` up to but excluding the track end |
+| `changes` | Detected changes at independent timestamps |
+| `trends` | Long rises and falls in smoothed intensity |
+
+Each trend has `kind` set to `trend`, `direction` (`up` or `down`), `start_s`, `end_s`, `duration_s`, `before`, `after` and signed `delta`. The endpoints describe the smoothed curve. The lighting export rounds the endpoints to whole levels and recomputes the difference. Trends can overlap individual changes. Treat missing `energy.trends` and `bpm.ramps` as empty lists.
+
+Each flow point gives `time`, `level` (1–10), `relative` (0–100 within the track) and `activity` (rhythmic activity, 0–100). A short effect can fall between coarse samples. Use the event list for timing.
+
+### Reading a change
+
+This object is the first event from the synthetic example. Its timestamp falls between overview points.
+
+```json
+{
+  "time": 8.16,
+  "start_s": 8.16,
+  "end_s": 8.16,
+  "duration_s": 0.0,
+  "effect_s": 2.01,
+  "before": 4.47,
+  "after": 1.0,
+  "delta": -3.47,
+  "direction": "down",
+  "kind": "step",
+  "persistent": false,
+  "rate_per_s": null
+}
+```
+
+The energy falls from 4.47 to 1.0. The step is immediate and its effect lasts about two seconds. At 120 BPM the effect lasts roughly four beats, below the default eight-beat persistence threshold.
+
+| Field | Interpretation |
+| --- | --- |
+| `time` | Step timestamp or ramp midpoint |
+| `start_s`, `end_s`, `duration_s` | Transition boundaries and width in seconds |
+| `effect_s` | Estimated time from the transition end to a qualifying reversal or the recording end |
+| `before`, `after`, `delta` | Local levels and their signed difference, after minus before |
+| `relative_before`, `relative_after` | Relative intensity at each event edge, before rounding to integer controls. Older files may omit these values. |
+| `direction` | `"up"` or `"down"` |
+| `kind` | `"step"` or `"ramp"` |
+| `persistent` | Whether the estimated effect meets the configured persistence threshold |
+| `rate_per_s` | Mean signed change in levels per second during a ramp, null for a step |
+
+The displayed energy uses a fixed [calibration curve](algorithms.md#energy). Read the relative values directly, since the top of the absolute scale can saturate. A detailed event may have zero displayed delta at the ceiling. Its direction follows the detector.
+
+When scheduling a ramp, use `start_s` to begin the transition. A query at `time` already lies halfway through the ramp.

@@ -1,0 +1,33 @@
+# Python environments, tools and builds
+.venv*/
+.tools/
+__pycache__/
+*.py[cod]
+*.egg-info/
+dist/
+build/
+.pytest_cache/
+.ruff_cache/
+.coverage
+.coverage.*
+coverage.xml
+htmlcov/
+.env
+.env.*
+.DS_Store
+Thumbs.db
+# Local recordings and listening notes
+*.mp3
+*.flac
+*.m4a
+*.wav
+*.ogg
+*.aiff
+/.local-validation/
+/demo.json
+/analyses/
+/local-data/
+/private-benchmarks/
+.vscode/*
+!.vscode/settings.json
+!.vscode/extensions.json
