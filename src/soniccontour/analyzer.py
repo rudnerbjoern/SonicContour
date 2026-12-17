@@ -1,17 +1,168 @@
 # SPDX-License-Identifier: GPL-3.0-only
 """Coordinate analysis without retaining the source audio in the result."""
 
+from __future__ import annotations
+
+from collections.abc import Callable
+from concurrent.futures import ThreadPoolExecutor
+from dataclasses import dataclass
 from os import PathLike
 from pathlib import Path
+from typing import TYPE_CHECKING
 
-import soundfile as sf
+from .cache import CacheEntry
+from .models import AudioFile, Key, Settings, Tempo, Track
 
-from .audio import read_audio, rhythm_features
-from .contours import tempo_contour
-from .energy import energy
-from .models import Settings, Track
-from .tempo import tempo, window_beats
-from .tonality import keys, tonal_features
+# Cache hits and playback work without importing the numerical stack.
+if TYPE_CHECKING:
+    from .audio import AudioArray, FeatureArray
+    from .energy import EnergyWindows
+
+
+@dataclass(frozen=True, slots=True, eq=False)
+class _Features:
+    power: AudioArray
+    onset: FeatureArray
+    chroma: FeatureArray
+    key: Key
+
+    def timing(self, duration: float, settings: Settings) -> tuple[Tempo, EnergyWindows]:
+        from .contours import tempo_contour
+        from .energy import energy_windows
+        from .tempo import tempo, window_beats
+
+        measured, periods, mode = tempo(self.onset, duration, settings, power=self.power)
+        beats = window_beats(self.onset, self.power, settings, measured)
+        return (
+            tempo_contour(self.onset, measured, duration, settings),
+            energy_windows(self.power, self.onset, self.chroma, periods, mode, beats),
+        )
+
+
+def _tempo_options(
+    settings: Settings,
+) -> tuple[float, float, float | None, tuple[float, float] | None]:
+    return settings.tempo_percent, settings.tempo_seconds, settings.bpm, settings.bpm_range
+
+
+@dataclass(frozen=True, slots=True, eq=False, repr=False)
+class PreparedTrack:
+    """Snapshot of measured features for repeated analysis of the same recording.
+
+    Create with `prepare`. The snapshot retains neither the MP3 nor decoded samples.
+    """
+
+    _file: AudioFile
+    _features: _Features
+    _settings: Settings
+    _tempo: Tempo
+    _windows: EnergyWindows
+
+    def analyze(self, settings: Settings | None = None) -> Track:
+        """Apply detection settings to a snapshot without file access.
+
+        Parameters
+        ----------
+        settings : Settings or None
+            Complete replacement settings. Omit to use the preparation settings.
+            Changing tempo options recomputes tempo and beat-dependent windows.
+
+        Returns
+        -------
+        Track
+            A new analysis in original file seconds.
+
+        Examples
+        --------
+        >>> result = prepared.analyze(Settings(min_change=1.5))
+        """
+        from .energy import summarize
+
+        options = Settings.model_validate((settings or self._settings).model_dump())
+        bpm, windows = self._tempo, self._windows
+        if _tempo_options(options) != _tempo_options(self._settings):
+            bpm, windows = self._features.timing(self._file.duration_s, options)
+        return Track(
+            schema_version="1.0",
+            file=self._file,
+            settings=options,
+            bpm=bpm,
+            key=self._features.key,
+            energy=summarize(self._features.power, windows, self._file.duration_s, options),
+        )
+
+
+def _features(data: AudioArray, rate: int, rms: float) -> _Features:
+    from .audio import downmix, rhythm_features
+    from .tonality import keys, tonal_features
+
+    audio = downmix(data, rate, rms)
+    power, onset = rhythm_features(audio)
+    chroma, bass = tonal_features(audio)
+    return _Features(power, onset, chroma, keys(chroma, bass, len(data) / rate))
+
+
+def _prepare(
+    path: Path,
+    settings: Settings,
+    *,
+    parallel: bool,
+    on_audio: Callable[[AudioArray], None] | None = None,
+) -> PreparedTrack:
+    import soundfile as sf
+
+    from .audio import decode, measure
+
+    try:
+        data, rate, rms = decode(path)
+        # Native-rate loudness and the downmixed feature extraction are independent.
+        # Batch workers own their parallelism and avoid nested thread pools.
+        data.flags.writeable = False
+        if parallel and len(data) >= rate:
+            with ThreadPoolExecutor(max_workers=1) as pool:
+                measurement = pool.submit(measure, path, data, rate, rms)
+                features = _features(data, rate, rms)
+                if on_audio:
+                    on_audio(data)
+                bpm, windows = features.timing(len(data) / rate, settings)
+                info = measurement.result()
+        else:
+            info = measure(path, data, rate, rms)
+            features = _features(data, rate, rms)
+            if on_audio:
+                on_audio(data)
+            bpm, windows = features.timing(info.duration_s, settings)
+    except (OSError, sf.SoundFileError) as error:
+        raise ValueError(f"Could not read MP3 file ({path}): {error}") from error
+    return PreparedTrack(info, features, settings, bpm, windows)
+
+
+def prepare(path: str | PathLike[str], settings: Settings | None = None) -> PreparedTrack:
+    """Decode and measure one local MP3 for repeated threshold adjustments.
+
+    Parameters
+    ----------
+    path : str or path-like
+        Input MP3. The snapshot is independent of later file changes.
+    settings : Settings or None
+        Initial analysis settings, including any preferred tempo in BPM.
+
+    Returns
+    -------
+    PreparedTrack
+        In-memory features and beat-dependent measurements.
+
+    Raises
+    ------
+    ValueError
+        If the input cannot be decoded as MP3.
+
+    Examples
+    --------
+    >>> prepared = prepare("song.mp3")
+    >>> track = prepared.analyze()
+    """
+    return _prepare(Path(path), settings or Settings.model_validate({}), parallel=True)
 
 
 def analyze(
@@ -25,6 +176,7 @@ def analyze(
     tempo_seconds: float = 8.0,
     bpm: float | None = None,
     bpm_range: tuple[float, float] | None = None,
+    cache_dir: str | PathLike[str] | None = None,
 ) -> Track:
     """Analyze a local MP3 without modifying it.
 
@@ -49,6 +201,8 @@ def analyze(
     bpm_range : tuple of float or None
         Prefer supported pulses in an ascending interval within 65–250 BPM.
         Use either a range or a fixed tempo.
+    cache_dir : str or path-like or None
+        Optional trusted local directory for validated results. Disabled by default.
 
     Returns
     -------
@@ -75,28 +229,18 @@ def analyze(
         bpm=bpm,
         bpm_range=bpm_range,
     )
-    try:
-        info, audio = read_audio(Path(path))
-    except (OSError, sf.SoundFileError) as error:
-        raise ValueError(f"Could not read MP3 file ({path}): {error}") from error
+    return analyze_file(Path(path), settings, cache_dir, parallel=True)
 
-    power, onset = rhythm_features(audio)
-    chroma, bass = tonal_features(audio)
-    measured, periods, mode = tempo(onset, info.duration_s, settings, power=power)
-    return Track(
-        schema_version="1.0",
-        file=info,
-        settings=settings,
-        bpm=tempo_contour(onset, measured, info.duration_s, settings),
-        key=keys(chroma, bass, info.duration_s),
-        energy=energy(
-            power,
-            onset,
-            chroma,
-            periods,
-            mode,
-            info.duration_s,
-            settings,
-            window_beats=window_beats(onset, power, settings, measured),
-        ),
-    )
+
+def analyze_file(
+    path: Path, settings: Settings, cache_dir: str | PathLike[str] | None, *, parallel: bool
+) -> Track:
+    entry = CacheEntry.locate(path, Path(cache_dir), settings) if cache_dir is not None else None
+    if entry:
+        hit = entry.load()
+        if hit is not None:
+            return hit
+    track = _prepare(path, settings, parallel=parallel).analyze()
+    if entry:
+        entry.save(track)
+    return track

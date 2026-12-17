@@ -66,13 +66,25 @@ def read_audio(path: Path) -> tuple[AudioFile, AudioArray]:
     soundfile.SoundFileError
         If decoding fails.
     """
+    data, rate, rms = decode(path)
+    return measure(path, data, rate, rms), downmix(data, rate, rms)
+
+
+def decode(path: Path) -> tuple[AudioArray, int, float]:
+    """Read the native channels once and measure their joint RMS."""
     with path.open("rb") as stream, sf.SoundFile(stream) as audio:
         if audio.subtype != "MPEG_LAYER_III":
             raise ValueError(f"{path.name} is not an MP3 file.")
-        rate, channels = audio.samplerate, audio.channels
+        rate = audio.samplerate
         data = audio.read(dtype="float32", always_2d=True)
     if not len(data) or not np.isfinite(data).all():
         raise ValueError(f"No decodable audio samples in {path.name}.")
+    rms = math.sqrt(float(np.mean(np.square(data), dtype=np.float64)))
+    return data, rate, rms
+
+
+def measure(path: Path, data: AudioArray, rate: int, rms: float) -> AudioFile:
+    """Measure loudness on the original channels independently of the musical features."""
     duration = len(data) / rate
     # Integrated loudness requires at least one 400 ms block.
     loudness = pyln.Meter(rate).integrated_loudness(data) if duration >= 0.4 else None
@@ -89,26 +101,31 @@ def read_audio(path: Path) -> tuple[AudioFile, AudioArray]:
             artist = str(tags.get("TPE1", "")) or None
     except MutagenError:
         pass  # Corrupt metadata need not prevent decoding.
-    rms = math.sqrt(float(np.mean(np.square(data), dtype=np.float64)))
-    info = AudioFile(
+    return AudioFile(
         name=path.name,
         title=title,
         artist=artist,
         duration_s=duration,
         sample_rate_hz=rate,
-        channels=channels,
+        channels=data.shape[1],
         bitrate_kbps=bitrate,
         rms_dbfs=_db(rms),
-        peak_dbfs=_db(float(np.max(np.abs(data)))),
+        peak_dbfs=_db(max(float(data.max()), -float(data.min()))),
         integrated_lufs=round(loudness, 3)
         if loudness is not None and math.isfinite(loudness)
         else None,
     )
-    mono = data.mean(axis=1)
-    if channels == 2 and np.mean(mono**2) < 0.02 * rms**2:
-        mono = data[:, 0]  # Severe phase cancellation in the stereo downmix.
+
+
+def downmix(data: AudioArray, rate: int, rms: float) -> AudioArray:
+    """Average stereo channels without a per-frame reduction or cancellation."""
+    mono = data[:, 0]
+    if data.shape[1] == 2:
+        mid = (mono + data[:, 1]) * 0.5
+        if np.mean(mid**2) >= 0.02 * rms**2:
+            mono = mid
     divisor = math.gcd(rate, RATE)
-    return info, signal.resample_poly(mono, RATE // divisor, rate // divisor)
+    return signal.resample_poly(mono, RATE // divisor, rate // divisor)
 
 
 def spectra(y: AudioArray, size: int, hop: int, nfft: int) -> Iterator[AudioArray]:

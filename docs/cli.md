@@ -21,7 +21,7 @@ uv run python examples/playback.py tests/fixtures/demo-v1.json --time 5 --lookah
 
 ## Analyze your own track
 
-After installation in the active environment, use one MP3 path per invocation. Quote paths containing spaces.
+For one analysis, pass the MP3 path as a positional argument. Quote paths containing spaces.
 
 ```sh
 soniccontour --help
@@ -33,7 +33,27 @@ soniccontour "my song.mp3" --bpm 174 --lighting
 soniccontour --schema --output "schema.json"
 ```
 
-Use either an input path or `--schema`. The latter exports the [JSON schema](json.md) without reading audio. Both modes support `-o` or `--output` with a **new** filename ending in `.json`. Create the parent directory in advance. Without an output path, stdout contains UTF-8 JSON. Diagnostics go to stderr. Check the exit status before parsing a result. A nonzero status indicates failure.
+Choose a single input path, `--batch` or `--schema`. The schema option exports the [JSON schema](json.md) without reading audio. All modes support `-o` or `--output` with a **new** filename ending in `.json`. Create the parent directory in advance. Without an output path, stdout contains UTF-8 JSON. Diagnostics go to stderr. Check the exit status before parsing a result. A nonzero status indicates failure.
+
+## Multiple files and optional caching
+
+```sh
+soniccontour --batch "first.mp3" "second.mp3" --workers 2 -o results.json
+soniccontour --batch "first.mp3" "second.mp3" --lighting --workers 1
+soniccontour "first.mp3" --cache-dir "/path/to/private/cache"
+```
+
+With `--batch`, the JSON array follows input order. Each object has a `path`,
+a `track` containing the normal detailed or lighting result and an `error`
+set to null. For an unreadable file, `track` is null and `error` describes the
+failure. The command writes the full array and exits with status 1 if any file
+failed. Invalid argument combinations exit with status 2. A single positional
+path keeps the original JSON format.
+
+`--workers` sets an upper limit for concurrent files. One runs sequentially.
+The default allows up to two, subject to CPU and memory limits. `--cache-dir`
+enables a [persistent local cache](performance.md#optional-result-cache) for
+a single path or a batch. It is independent of the output JSON.
 
 ## Lighting export
 

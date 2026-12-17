@@ -1,6 +1,8 @@
 # SPDX-License-Identifier: GPL-3.0-only
 """Source-time energy contours and multi-scale change detection."""
 
+from dataclasses import dataclass
+
 import numpy as np
 from scipy import ndimage, signal
 
@@ -459,6 +461,33 @@ def energy(
         Absolute levels in 1–10, relative intensity and activity in 0–100,
         and transitions with original file times in seconds.
     """
+    windows = energy_windows(power, onset, chroma, periods, mode, window_beats)
+    return summarize(power, windows, duration, settings)
+
+
+@dataclass(frozen=True, slots=True, eq=False)
+class EnergyWindows:
+    """Beat-dependent measurements shared by threshold and spacing changes."""
+
+    frames: FeatureArray
+    beat_frames: FeatureArray | None
+    mode: WindowMode
+    beats: float
+    one: FeatureArray
+    four: FeatureArray
+    fast: FeatureArray
+    activity: FeatureArray
+
+
+def energy_windows(
+    power: AudioArray,
+    onset: FeatureArray,
+    chroma: FeatureArray,
+    periods: FeatureArray,
+    mode: WindowMode,
+    window_beats: float,
+) -> EnergyWindows:
+    """Measure all energy scales once for the current meter and local tempo."""
     beat_frames = periods * FPS
     frames = beat_frames
     if window_beats != 1.0:
@@ -466,7 +495,21 @@ def energy(
         # The fallback already represents half a second, independent of meter.
         if mode != "beats":
             frames[periods == 0.5] = FPS / 2
-    one, four, fast, activity = _features(power, onset, chroma, frames)
+    return EnergyWindows(
+        frames,
+        None if frames is beat_frames else beat_frames,
+        mode,
+        window_beats,
+        *_features(power, onset, chroma, frames),
+    )
+
+
+def summarize(
+    power: AudioArray, windows: EnergyWindows, duration: float, settings: Settings
+) -> Energy:
+    """Detect changes and sample an overview from preserved full-resolution windows."""
+    one, four, fast, activity = windows.one, windows.four, windows.fast, windows.activity
+    frames, mode, window_beats = windows.frames, windows.mode, windows.beats
     level = 0.78 * one + 0.22 * four
     changes = detect_changes(
         one,
@@ -475,7 +518,7 @@ def energy(
         duration,
         settings,
         power,
-        beat_frames=None if frames is beat_frames else beat_frames,
+        beat_frames=windows.beat_frames,
     )
     times = np.arange(len(level)) / FPS
     low, high = np.percentile(level, (5, 95))
@@ -500,7 +543,7 @@ def energy(
         relative_center=center,
         relative_span=span,
         window_mode=mode,
-        trends=energy_trends(np.fromiter((_calibrate(float(x)) for x in level), dtype=np.float64)),
+        trends=energy_trends(np.minimum(10.0, level + 0.7 * np.maximum(0.0, level - 6.0))),
         window_beats=window_beats,
         flow=flow,
         changes=tuple(_project_change(c, center, span) for c in changes),
