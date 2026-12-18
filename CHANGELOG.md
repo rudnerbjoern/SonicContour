@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Made **Neon Tides** the default song in the listening room. **Load demo** returns to the same track after opening another MP3.
+- Added a GitHub Pages project site with a local preview and an interactive, synthesized house track. Jump between five sections and download the MP3 or its analysis.
 - Added live percentages beside the virtual stage controls, including the direction of each strobe accent.
 - Added `Track.summary()`, `--summary` and **Save summary** for compact music library records.
 - Made detailed analysis the default in the listening room. Lighting controls load on demand.

@@ -1,0 +1,74 @@
+# SPDX-License-Identifier: GPL-3.0-only
+"""Check the exact static site payload without publishing to GitHub."""
+
+from html.parser import HTMLParser
+from pathlib import Path
+
+import pytest
+
+from soniccontour import Track
+from website.build import build
+
+
+class _Links(HTMLParser):
+    def __init__(self) -> None:
+        super().__init__()
+        self.targets: set[str] = set()
+        self.ids: set[str] = set()
+
+    def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
+        for name, value in attrs:
+            if value and name in {"href", "src", "data-src"}:
+                self.targets.add(value)
+            if value and name == "id":
+                self.ids.add(value)
+
+
+def test_project_page(tmp_path: Path) -> None:
+    output = tmp_path / "SonicContour"
+    build(output)
+    assert {item.name for item in output.iterdir()} == {
+        "index.html",
+        "demo.js",
+        "style.css",
+        "icon.svg",
+        "demo.mp3",
+        "demo.json",
+    }
+    track = Track.from_json((output / "demo.json").read_bytes())
+    assert track.file.name == "demo.mp3"
+    assert track.file.title == "Neon Tides"
+    assert track.file.duration_s == pytest.approx(60, abs=0.05)
+    assert track.file.channels == 2 and track.file.sample_rate_hz == 48_000
+    assert track.file.peak_dbfs is not None and track.file.peak_dbfs < 0
+    assert track.bpm.main == pytest.approx(128, abs=0.25)
+    assert (track.key.name, track.key.camelot) == ("A minor", "8A")
+    # Independent score timings at bars 5 and 21, measured from the first downbeat.
+    rises = [e.start_s for e in track.energy.changes if e.kind == "step" and e.delta > 1]
+    for boundary in (7.5, 37.5):
+        assert any(abs(start - boundary) <= 0.25 for start in rises)
+    assert track.at(24).level < track.at(34).level < track.at(41).level
+    assert track.at(55).level < track.at(41).level
+    html = (output / "index.html").read_text(encoding="utf-8")
+    assert f"{track.energy.global_level:.2f}" in html
+    for start, label in (
+        (0, "Intro"),
+        (7.5, "Chorus"),
+        (22.5, "Build-up"),
+        (37.5, "Drop"),
+        (52.5, "Outro"),
+    ):
+        assert f'title="Play {label} at {start} s"' in html
+    assert 'download="SonicContour - Neon Tides.mp3"' in html
+    links = _Links()
+    links.feed(html)
+    repo = "https://github.com/rudnerbjoern/SonicContour/blob/main/"
+    for target in links.targets:
+        if target.startswith("#"):
+            assert target[1:] in links.ids
+        elif target.startswith(repo):
+            assert (Path(__file__).resolve().parents[2] / target.removeprefix(repo)).is_file()
+        elif not target.startswith("https://"):
+            assert target.startswith("./") and (output / target).exists()
+    with pytest.raises(FileExistsError):
+        build(output)

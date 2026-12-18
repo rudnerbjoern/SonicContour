@@ -116,7 +116,7 @@ async function load(file, reanalyze = false) {
     if (!file) {
       const demo = await fetch("/demo.mp3");
       if (!demo.ok) throw new Error("Could not generate the demo. Try opening an MP3.");
-      file = new File([await demo.blob()], "demo.mp3", {type: "audio/mpeg"});
+      file = new File([await demo.blob()], "Neon Tides.mp3", {type: "audio/mpeg"});
     }
     const response = await fetch("/analyze?" + settings, {
       method: "POST", headers: {"Content-Type": "audio/mpeg"}, body: file

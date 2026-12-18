@@ -24,6 +24,36 @@ release simulations. They use mocked GitHub responses and make no network reques
 
 For release validation, install the wheel in a separate environment and run the CLI outside the checkout. Verify that `soniccontour --schema` matches the packaged schema and that `py.typed` is present. Inspect both release archives. See [the workflow](.github/workflows/checks.yml) for the automated checks.
 
+## GitHub Pages
+
+The site lives in `website/`. Run the following in a Git checkout from
+the project root to preview it with the same project path as GitHub Pages.
+
+```sh
+uv run --locked python -m website.build
+```
+
+Open the loopback URL printed in the terminal. Ctrl+C stops the preview
+and removes the temporary site. Use `--output build/pages` to keep static
+files in a **new** directory. Run `uv run --locked pytest .github/scripts/test_pages.py`
+to check the generated recording, analysis, links and published file list.
+
+### First publication
+
+1. Merge the site files and [workflow](.github/workflows/pages.yml) into
+   `main`. Leave Pages disabled while the repository is private.
+2. After making the repository public, open **Settings → Pages**.
+   Under **Build and deployment**, set **Source** to **GitHub Actions**.
+3. Open **Actions → GitHub Pages → Run workflow**, select `main` and run it.
+4. Follow the deployment URL and verify playback, seeking and both
+   downloads at <https://rudnerbjoern.github.io/SonicContour/>.
+
+The workflow checks for public visibility and the `main` branch. Once Pages
+is enabled, pushes that affect the site, demo or analysis trigger a rebuild.
+The deploy job receives only the generated site artifact. No custom domain,
+personal access token or third-party web service is needed. See
+[GitHub’s instructions for a custom workflow](https://docs.github.com/en/pages/getting-started-with-github-pages/using-custom-workflows-with-github-pages).
+
 ## Commit messages
 
 Follow the [commit-message guide](.github/commit-message-instructions.md) for the staged changes. Use an English imperative summary and a matching icon, type and scope. For example, `:bug: fix(energy): retain brief intensity changes`. Keep the full header within 80 characters. Review generated messages before committing on a separate branch.

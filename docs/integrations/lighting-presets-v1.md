@@ -137,9 +137,11 @@ changes by that amount.
 2. Compare 0.20, 0.30 and 0.35. Count one-stage returns in under a second.
    Separately record missed cues, the stage reached on each cue and any lag
    between the musical hit and the visible response.
-3. For a repeatable check, use the [demo](../listening.md#try-the-demo).
-   Confirm the fall near 8.17 s and return near 10.17 s at 120 BPM. Keep
-   both changes even though the break is shorter than eight beats.
+3. In the [listening room demo](../listening.md#try-the-demo), check the fall
+   near 36.52 s and the drop at 37.50 s. For a four-beat timing check, open
+   the 120 BPM [command-line example](../../README.md#try-it-locally).
+   Confirm the fall near 8.17 s and return near 10.17 s. Keep both changes
+   even though the break is shorter than eight beats.
 4. If the selected stage is correct on time but the fixture arrives late,
    measure the rig. Record the command and visible response together over
    several repetitions. Test dimmer, color and movement separately. Use the

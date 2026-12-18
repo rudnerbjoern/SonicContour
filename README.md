@@ -13,8 +13,8 @@ the full analysis to explore changes in tempo, key and intensity.
 soniccontour "song.mp3" --summary
 ```
 
-A summary contains eight fields. For example, the generated demo produces
-values like these.
+A summary contains eight fields. The short timing example from
+[Try it locally](#try-it-locally) produces values like these.
 
 ```json
 {
@@ -110,9 +110,26 @@ uv run --locked python -m examples.listen
 
 Open an MP3 to see the tempo, key, energy scores and continuous energy
 curve. **Save summary** downloads a catalog entry. **Save analysis** includes
-the timeline. Try the 120 BPM demo to hear the bass disappear for four beats
-at 8.16 seconds and return at 10.17 seconds. Mark changes by ear and compare
-them with the detections.
+the timeline. The room opens with **Neon Tides**, the same house track as
+the project site. Listen for the drop at 37.5 seconds and compare your marks
+with the detected changes. Use **Load demo** to return to the song at any time.
+
+## GitHub Pages
+
+The [project site](https://rudnerbjoern.github.io/SonicContour/) includes
+**Neon Tides**, an original one-minute instrumental house track at 128 BPM.
+Jump between the intro, chorus, build-up, drop and outro, or download the
+MP3 and its analysis. The section labels come from the arrangement.
+SonicContour measures the tempo, key and energy directly from the recording.
+The public link becomes available after the first deployment.
+
+Generate the track locally with `uv run python -m examples.generate_house demo-house.mp3`.
+The [generator](examples/generate_house.py) synthesizes all instruments from
+oscillators and seeded noise.
+
+Preview the site from a Git checkout with `uv run --locked python -m website.build`.
+Open the local URL printed in the terminal. See [publishing the site](CONTRIBUTING.md#github-pages)
+for the one-time setup.
 
 ## Optional integrations
 
