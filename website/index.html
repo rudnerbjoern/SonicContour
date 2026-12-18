@@ -42,7 +42,7 @@
         <p>Find BPM, key and energy for a song or a whole library. Run locally with Python or the CLI.</p>
         <div class="links">
           <a class="primary" href="#start">Get started <span>↓</span></a>
-          <a href="https://github.com/rudnerbjoern/SonicContour/releases/latest">Releases ↗</a>
+          <a href="https://pypi.org/project/soniccontour/">PyPI ↗</a>
         </div>
       </div>
     </section>
@@ -95,27 +95,27 @@
     <section id="start">
       <p class="eyebrow">Quick start</p>
       <h2>Analyze your first track</h2>
-      <p>Install <a href="https://docs.astral.sh/uv/getting-started/installation/">uv</a> and Git on Windows or Linux.
-        Run these commands in a terminal to try the same demo.</p>
-      <pre tabindex="0"><code>git clone https://github.com/rudnerbjoern/SonicContour.git
-cd SonicContour
-uv sync --locked
-uv run python -m examples.generate_house demo.mp3
-uv run soniccontour demo.mp3 --summary</code></pre>
+      <p>Use a virtual environment with Python 3.12 or newer on Windows or Linux.
+        Install SonicContour from <a href="https://pypi.org/project/soniccontour/">PyPI</a>
+        and run the example in the folder containing the
+        <a href="./demo.mp3" download="SonicContour - $title.mp3">demo MP3</a>.</p>
+      <pre tabindex="0"><code>python -m pip install soniccontour
+soniccontour "SonicContour - $title.mp3" --summary</code></pre>
+      <p>Try your own file by replacing the filename. Analysis runs offline.</p>
       <div class="examples">
         <div>
           <h3>One track in Python</h3>
-          <p>Use the project environment to read catalog fields.</p>
+          <p>Read the tempo, key and energy from the same recording.</p>
           <pre tabindex="0"><code><span>from</span> soniccontour <span>import</span> analyze
 
-track = analyze(<em>"demo.mp3"</em>)
+track = analyze(<em>"SonicContour - $title.mp3"</em>)
 entry = track.summary()
 print(entry.bpm, entry.key, entry.energy)</code></pre>
         </div>
         <div>
           <h3>A collection from the CLI</h3>
           <p>Mix MP3, WAV, FLAC, AIFF and Ogg Vorbis files in one batch.</p>
-          <pre tabindex="0"><code>uv run soniccontour --batch "first.flac" "second.wav" --summary -o library.json</code></pre>
+          <pre tabindex="0"><code>soniccontour --batch "first.flac" "second.wav" --summary -o library.json</code></pre>
           <p>Omit <code>--summary</code> to keep the timeline and all detected changes. The original files stay untouched.</p>
         </div>
       </div>
@@ -131,8 +131,10 @@ print(entry.bpm, entry.key, entry.energy)</code></pre>
         <a href="https://github.com/rudnerbjoern/SonicContour/blob/main/docs/performance.md">Batch processing <span>↗</span></a>
         <a href="https://github.com/rudnerbjoern/SonicContour/blob/main/docs/listening.md">Local listening room <span>↗</span></a>
       </div>
-      <p>For a visual review of your own music, run <code>uv run python -m examples.listen</code> locally.
-        The listening room also includes an optional virtual lighting stage.</p>
+      <p>For the listening room and virtual stage, extract the source archive
+        from the <a href="https://github.com/rudnerbjoern/SonicContour/releases/latest">latest GitHub release</a>.
+        From the extracted folder, run <code>uv run --locked python -m examples.listen</code>
+        with <a href="https://docs.astral.sh/uv/">uv</a>.</p>
     </section>
   </main>
   <footer>

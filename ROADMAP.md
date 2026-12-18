@@ -12,8 +12,9 @@ for published packages. Planned milestones depend on validation and review.
 | 0.1.0 | Released | Analyze MP3s offline on Windows and Linux. Save tempo, key and intensity changes as JSON and query them by playback position. |
 | 0.2.0 | [Released](https://github.com/rudnerbjoern/SonicContour/releases/tag/v0.2.0) | [Faster analysis](#faster-analysis), reusable features, batch processing, optional caching and release automation. |
 | 0.3.0 | [Released](https://github.com/rudnerbjoern/SonicContour/releases/tag/v0.3.0) | [Multi-format analysis and library summaries](#music-library-and-individual-tracks), energy scores, listening room and interactive demo. |
-| 0.4.0 | Planned | Review [tempo and key estimates](#tempo-and-key-estimates), confidence and [energy calibration](#ongoing-listening-validation) on held-out music. |
-| 0.5.0 | Planned | Reduce [uncached analysis time](#uncached-analysis-time) for a four-minute track to under 500 ms. |
+| 0.4.0 | Planned | Install from [PyPI](https://pypi.org/project/soniccontour/), find documentation and support from the package page, and automate verified releases through TestPyPI and PyPI. |
+| 0.5.0 | Planned | Compare [tempo and key estimates](#tempo-and-key-estimates), quality scores and [energy calibration](#ongoing-listening-validation) with independent references on held-out music. |
+| 0.6.0 | Planned | Reduce [uncached analysis time](#uncached-analysis-time) for a four-minute track to under 500 ms. |
 | 1.0.0 | Planned | Define compatibility guarantees for the Python API, CLI and JSON format. |
 
 ## Music library and individual tracks
@@ -83,7 +84,7 @@ Use separate recordings for calibration and validation.
   recordings for half-time and double-time estimates and brief tempo changes.
 - [ ] Review conflicting tonal centers and ambiguity between a major key and
   its relative minor.
-- [ ] Compare reported confidence with the accuracy of tempo and key estimates
+- [ ] Compare the reported quality scores with the accuracy of tempo and key estimates
   on recordings kept separate from calibration.
 
 ## Uncached analysis time

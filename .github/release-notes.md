@@ -1,9 +1,15 @@
 ## Install SonicContour
 
-Download the wheel (`.whl`) and its matching `.sha256` file for the Python
-library and CLI. Use Python 3.12 or later. To explore the listening room,
-examples, tests and documentation, download the `.tar.gz` source distribution
-and its checksum as well.
+Use Python 3.12 or newer in a virtual environment. Once this version is
+available on [PyPI](https://pypi.org/project/soniccontour/), install it with
+
+```sh
+python -m pip install soniccontour==VERSION
+python -m soniccontour --help
+```
+
+You can also install the attached wheel directly. The source archive
+includes the listening room, examples, tests and documentation.
 
 ### Verify downloads
 
@@ -12,7 +18,7 @@ On Windows, run `Get-FileHash .\<filename> -Algorithm SHA256` in PowerShell and
 compare the hash with the first field of the matching checksum file.
 Replace `<filename>` with the full package filename.
 
-### Library and command line
+### Install the downloaded wheel
 
 ```sh
 python -m pip install ./soniccontour-VERSION-py3-none-any.whl

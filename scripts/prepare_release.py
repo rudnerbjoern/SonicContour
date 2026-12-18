@@ -14,7 +14,7 @@ from tempfile import TemporaryDirectory
 from zipfile import ZipFile
 
 ROOT = Path(__file__).resolve().parents[1]
-FILES = ("pyproject.toml", "uv.lock", "README.md", "docs/json.md", "CHANGELOG.md")
+FILES = ("pyproject.toml", "uv.lock", "docs/json.md", "CHANGELOG.md")
 VERSION = r"(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)"
 GH = "gh.exe" if os.name == "nt" else "gh"
 
@@ -56,14 +56,6 @@ def update_files(folder: Path, version: str, today: date) -> None:
         files[name] = files[name].replace(before, after)
 
     replace("pyproject.toml", f'version = "{old}"', f'version = "{version}"')
-    old_wheel = f"soniccontour-{old}-py3-none-any.whl"
-    new_wheel = f"soniccontour-{version}-py3-none-any.whl"
-    replace(
-        "README.md",
-        f"releases/download/v{old}/{old_wheel}",
-        f"releases/download/v{version}/{new_wheel}",
-    )
-    replace("README.md", f"pip install ./{old_wheel}", f"pip install ./{new_wheel}")
     replace("docs/json.md", f"SonicContour {old} reads", f"SonicContour {version} reads")
     headings = re.findall(r"^## (.+)$", files["CHANGELOG.md"], re.MULTILINE)
     if not headings or headings[0] not in ("Unreleased", f"{version} — Unreleased"):

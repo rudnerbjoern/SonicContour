@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-only
 """Test release preparation without pushing anything or contacting GitHub."""
 
+import tomllib
 from datetime import date
 from pathlib import Path
 from unittest.mock import Mock, call
@@ -15,6 +16,21 @@ DAY = date(2026, 12, 17)
 SHA = "a" * 40
 
 
+def test_installation_links() -> None:
+    """Keep package links usable when PyPI renders the README outside GitHub."""
+    project = tomllib.loads((prep.ROOT / "pyproject.toml").read_text(encoding="utf-8"))["project"]
+    urls = project["urls"]
+    assert {"Homepage", "Documentation", "Source", "Issues", "Changelog"} <= urls.keys()
+    assert all(url.startswith("https://") for url in urls.values())
+    readme = (prep.ROOT / "README.md").read_text(encoding="utf-8")
+    assert "python -m pip install soniccontour\n" in readme
+    assert "https://pypi.org/project/soniccontour/" in readme
+    assert "](docs/" not in readme
+    assert "raw.githubusercontent.com/rudnerbjoern/SonicContour/main/docs/images/" in readme
+    notes = (prep.ROOT / ".github/release-notes.md").read_text(encoding="utf-8")
+    assert f"pip install soniccontour=={NEW}\n" in notes.replace("VERSION", NEW)
+
+
 def write_sources(folder: Path) -> None:
     (folder / "docs").mkdir(parents=True, exist_ok=True)
     (folder / "pyproject.toml").write_text(
@@ -24,11 +40,7 @@ def write_sources(folder: Path) -> None:
         f'[[package]]\nname = "soniccontour"\nversion = "{OLD}"\n'
         f'[[package]]\nname = "other"\nversion = "{OLD}"\n'
     )
-    wheel = f"soniccontour-{OLD}-py3-none-any.whl"
-    (folder / "README.md").write_text(
-        f"python -m pip install ./{wheel}\n"
-        f"[wheel]: https://github.com/example/SonicContour/releases/download/v{OLD}/{wheel}\n"
-    )
+    (folder / "README.md").write_text("python -m pip install soniccontour\n")
     (folder / "docs/json.md").write_text(f"SonicContour {OLD} reads schema 1.0\n")
     (folder / "CHANGELOG.md").write_text(
         f"# Changelog\n\n## Unreleased\n\nNew feature\n\n## {OLD} — 2026-10-10\n",
@@ -52,11 +64,8 @@ def test_only_current_package_references_change(
     assert "other==0.9.9" in (tmp_path / "pyproject.toml").read_text()
     assert (tmp_path / "uv.lock").read_text().count(OLD) == 1
     assert (tmp_path / "docs/json.md").read_text() == "SonicContour 0.10.0 reads schema 1.0\n"
-    assert (tmp_path / "README.md").read_text() == (
-        "python -m pip install ./soniccontour-0.10.0-py3-none-any.whl\n"
-        "[wheel]: https://github.com/example/SonicContour/releases/download/v0.10.0/"
-        "soniccontour-0.10.0-py3-none-any.whl\n"
-    )
+    assert "README.md" not in prep.FILES
+    assert (tmp_path / "README.md").read_text() == "python -m pip install soniccontour\n"
     log = (tmp_path / "CHANGELOG.md").read_text(encoding="utf-8")
     assert "## 0.10.0 — 2026-12-17\n\nNew feature" in log
     assert "## 0.9.9 — 2026-10-10" in log
@@ -108,7 +117,7 @@ def test_publication_boundary(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, m
 
     def simulate(folder: Path, version: str, today: date) -> None:
         write_sources(folder)
-        (folder / "README.md").write_text(version)
+        (folder / "docs/json.md").write_text(version)
 
     monkeypatch.setattr(prep, "update_files", simulate)
     tests = Mock()
@@ -134,7 +143,7 @@ def test_publication_boundary(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, m
     ]
     if mode != "open":
         assert not writes
-        assert OLD in (tmp_path / "README.md").read_text()
+        assert OLD in (tmp_path / "docs/json.md").read_text()
         return
     assert len(writes) == 4
     assert writes[0] == call("git", "switch", "-c", "release/" + NEW)
@@ -159,4 +168,4 @@ def test_publication_boundary(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, m
         "--head",
         "release/" + NEW,
     )
-    assert (tmp_path / "README.md").read_text() == NEW
+    assert (tmp_path / "docs/json.md").read_text() == NEW
