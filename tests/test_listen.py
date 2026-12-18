@@ -36,17 +36,15 @@ def _request(
     path: str,
     body: bytes | None = None,
     *,
-    local: bool = True,
     status: int = 200,
     mime: str = "audio/mpeg",
 ) -> bytes:
     with closing(HTTPConnection("127.0.0.1", port, timeout=30)) as client:
-        origin = f"http://127.0.0.1:{port}" if local else "https://example.org"
         client.request(
             "GET" if body is None else "POST",
             path,
             body=body,
-            headers={"Origin": origin, "Content-Type": mime},
+            headers={"Origin": f"http://127.0.0.1:{port}", "Content-Type": mime},
         )
         with client.getresponse() as response:
             assert response.status == status
@@ -110,8 +108,6 @@ def test_local_audio_preview(listener: int) -> None:
     result = json.loads(_request(listener, "/analyze", payload, mime=mime))
     assert result["track"]["file"]["format"] == "AIFF"
     assert result["digest"] == hashlib.sha256(payload).hexdigest()
-    _request(listener, "/preview", payload, local=False, status=403, mime=mime)
-    _request(listener, "/preview", payload, status=403, mime="text/plain")
     wav = _request(listener, "/preview", payload, mime=mime)
     with sf.SoundFile(BytesIO(wav)) as preview:
         assert (preview.format, preview.subtype) == ("WAV", "PCM_16")
@@ -135,25 +131,41 @@ def test_fixed_bpm(listener: int) -> None:
 
 
 @pytest.mark.parametrize(
-    "path,body,local,status",
+    "path,local,mime,length,status",
     [
-        ("/../pyproject.toml", None, True, 404),
-        ("/analyze", b"no audio", False, 403),
-        ("/analyze", b"", True, 413),
-        ("/analyze?min_beats=9&persistent_beats=8", b"no audio", True, 400),
-        ("/analyze?hysteresis=0.5", b"no audio", True, 400),
-        ("/analyze?bpm=29.99", b"no audio", True, 400),
-        ("/analyze?bpm=300.01", b"no audio", True, 400),
-        ("/analyze?bpm=nan", b"no audio", True, 400),
-        ("/analyze?bpm=125&bpm=130", b"no audio", True, 400),
-        ("/analyze?path=unknown", b"no audio", True, 400),
-        ("/analyze", b"no audio", True, 422),
+        ("/preview", False, "application/octet-stream", 1_000_000, 403),
+        ("/preview", True, "text/plain", 1_000_000, 403),
+        ("/analyze", False, "audio/mpeg", 1, 403),
+        ("/compare", False, "application/json", 1, 403),
+        ("/lighting", False, "application/json", 1, 403),
+        ("/analyze", True, "audio/mpeg", 0, 413),
+        ("/analyze", True, "audio/mpeg", 100 * 1024 * 1024 + 1, 413),
+        ("/analyze?min_beats=9&persistent_beats=8", True, "audio/mpeg", 1, 400),
+        ("/analyze?hysteresis=0.5", True, "audio/mpeg", 1, 400),
+        ("/analyze?bpm=29.99", True, "audio/mpeg", 1, 400),
+        ("/analyze?bpm=300.01", True, "audio/mpeg", 1, 400),
+        ("/analyze?bpm=nan", True, "audio/mpeg", 1, 400),
+        ("/analyze?bpm=125&bpm=130", True, "audio/mpeg", 1, 400),
+        ("/analyze?path=unknown", True, "audio/mpeg", 1, 400),
     ],
 )
-def test_rejected_requests(
-    listener: int, path: str, body: bytes | None, local: bool, status: int
+def test_reject_before_upload(
+    listener: int, path: str, local: bool, mime: str, length: int, status: int
 ) -> None:
-    _request(listener, path, body, local=local, status=status)
+    """Require a rejection from the headers alone, before sending any body bytes."""
+    origin = f"http://127.0.0.1:{listener}" if local else "https://example.org"
+    headers = {"Origin": origin, "Content-Type": mime, "Content-Length": str(length)}
+    with closing(HTTPConnection("127.0.0.1", listener, timeout=5)) as client:
+        # Sending a body here races the server closing the rejected connection.
+        client.request("POST", path, headers=headers)
+        with client.getresponse() as response:
+            assert response.status == status
+            response.read()
+
+
+def test_rejected_requests(listener: int) -> None:
+    _request(listener, "/../pyproject.toml", status=404)
+    _request(listener, "/analyze", b"no audio", status=422)
 
 
 def test_compare_snapshot(listener: int) -> None:
@@ -171,27 +183,14 @@ def test_compare_snapshot(listener: int) -> None:
         "hysteresis": 0.2,
     }
 
-    def send(
-        payload: dict[str, object], status: int, origin: bool = True, route: str = "/compare"
-    ) -> bytes:
-        with closing(HTTPConnection("127.0.0.1", port=listener, timeout=15)) as client:
-            client.request(
-                "POST",
-                route,
-                json.dumps(payload),
-                {
-                    "Origin": f"http://127.0.0.1:{listener}" if origin else "https://example.org",
-                    "Content-Type": "application/json",
-                },
-            )
-            with client.getresponse() as response:
-                assert response.status == status
-                return response.read()
+    def send(payload: dict[str, object], status: int, route: str = "/compare") -> bytes:
+        return _request(
+            listener, route, json.dumps(payload).encode(), status=status, mime="application/json"
+        )
 
     snapshot = {k: v for k, v in request.items() if k != "variant"}
     lights = json.loads(send(snapshot, 200, route="/lighting"))
     send(dict(snapshot, digest="0" * 64), 409, route="/lighting")
-    send(snapshot, 403, False, route="/lighting")
     send(request, 400, route="/lighting")
     candidate = json.loads(send(request, 200))
     assert candidate["metrics"]["detector_identical"]
@@ -202,7 +201,6 @@ def test_compare_snapshot(listener: int) -> None:
     assert restored["lighting"] == lights
     for key in ["track", "curve"]:
         assert restored[key] == baseline[key]
-    send(request, 403, False)
     send(dict(request, variant={"target_lufs": -14, "fraction": 0.5}), 400)
     send(dict(request, digest="0" * 64), 409)
     send(dict(request, hysteresis=0.1), 409)
