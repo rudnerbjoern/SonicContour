@@ -23,4 +23,4 @@ The locked runtime also includes pydantic-core, annotated-types and typing-inspe
 
 SonicContour uses [GPL-3.0-only](../LICENSE). The locked Mutagen version permits use under GPL version 3. No third-party wheel, audio codec, interpreter or analysis binary is embedded in the SonicContour wheel. If shipping a complete environment, installer or bundled executable, review the exact native libraries, source availability requirements and notices as a separate distribution.
 
-Development tools are declared in the dev dependency group of [pyproject.toml](../pyproject.toml). The small type stubs in [typings](../typings/) describe only the external interfaces used in this repository. Before publishing, verify contribution rights and licenses against the release artifacts, including any subsequently added examples.
+Development tools are declared in the dev dependency group of [pyproject.toml](../pyproject.toml). The small type stubs in [typings](../typings/) describe only the external interfaces used in this repository.

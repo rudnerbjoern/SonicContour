@@ -14,7 +14,7 @@ for published packages. Planned milestones depend on validation and review.
 | 0.3.0 | [Released](https://github.com/rudnerbjoern/SonicContour/releases/tag/v0.3.0) | [Multi-format analysis and library summaries](#music-library-and-individual-tracks), energy scores, listening room and interactive demo. |
 | 0.4.0 | Planned | Review [tempo and key estimates](#tempo-and-key-estimates), confidence and [energy calibration](#ongoing-listening-validation) on held-out music. |
 | 0.5.0 | Planned | Reduce [uncached analysis time](#uncached-analysis-time) for a four-minute track to under 500 ms. |
-| 1.0.0 | Planned | Define compatibility guarantees for the Python API, CLI and JSON format. Evaluate distribution through PyPI. |
+| 1.0.0 | Planned | Define compatibility guarantees for the Python API, CLI and JSON format. |
 
 ## Music library and individual tracks
 
@@ -32,11 +32,8 @@ SonicContour 0.3.0 includes the following capabilities.
 - [x] Share **Neon Tides** between the listening room and the interactive
   [project site](README.md#github-pages). Provide local preview and downloads.
 
-### Publication and future formats
+### Additional audio formats
 
-- [ ] After the repository becomes public, [enable GitHub Pages](CONTRIBUTING.md#github-pages)
-  and verify playback, section jumps and downloads on the deployed site.
-  This is independent of the Python package release.
 - [ ] Evaluate AAC and ALAC, including M4A containers, on Windows and Linux.
   Check decoder availability, metadata, timing and packaging before adding support.
 
@@ -51,8 +48,6 @@ SonicContour 0.3.0 includes the following capabilities.
   version and analysis revision match.
 
 See the [performance guide](docs/performance.md) for examples and benchmarks.
-The [release helper](CONTRIBUTING.md#publish-a-github-release) checks version
-updates in a temporary checkout before opening a release pull request.
 
 ## Loudness compensation
 
@@ -60,25 +55,18 @@ Use `energy.normalized_level` to sort recordings by intensity. The original
 `energy.global_level`, local energy curve and lighting stages stay available
 on their existing scale. See [how the score works](docs/algorithms.md#sorting-by-energy).
 
-- [x] Compare 0%, 25%, 30% and 35% compensation with a fixed reference.
-  Test stronger rhythm, kick and bass weights individually and together.
-- [x] Add a separate sorting score with 35% compensation and the original
-  rhythm weights. Expose both scores in Python, JSON and the listening room.
-- [x] Check that the local curve, transition timing, held lighting stages
-  and time at levels 9 and 10 match the original analysis at the same input level.
+The sorting score uses 35% loudness compensation and preserves the original
+rhythm weights, transition timing and lighting stages.
 
 ## Peak energy
 
-- [x] Compare 5, 10, 15, 20 and 30 second windows. Report the strongest
-  [15-second passage](docs/algorithms.md#peak-energy) and its source times.
-- [x] Keep the result independent of overview spacing, lighting thresholds
-  and the sorting score. Add a direct jump in the listening room.
+The [strongest 15-second passage](docs/algorithms.md#peak-energy) has
+source timestamps for direct playback. Overview spacing, lighting thresholds
+and the sorting score do not affect its selection.
 
 ## Ongoing listening validation
 
-Continue these checks across releases. They inform future calibration and
-do not block 0.3.0. Keep the recordings used for validation separate from
-the music used to tune the analysis.
+Use separate recordings for calibration and validation.
 
 - [ ] Collect [blind ratings](docs/calibration.md) on fresh recordings before
   revealing either score. Compare the ratings with both whole-track scores
@@ -126,6 +114,6 @@ the baseline. Track peak memory alongside runtime on Windows and Linux.
 
 ## Live integration
 
-Live validation is independent of the release schedule. Follow the [djay OSC rehearsal steps](docs/integrations/djay-osc.md#rehearse-before-enabling-output) with the receiving application.
-
-Measure player and decoder time offsets, handling of delayed OSC packets, pitch changes and hardware behavior with the real receiving application before relying on live cues.
+The [djay OSC guide](docs/integrations/djay-osc.md#rehearse-before-enabling-output)
+covers player and decoder offsets, delayed packets, pitch changes and hardware
+timing. Validate live cues with the receiving application and actual devices.

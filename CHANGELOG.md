@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+- Explore *Neon Tides* in the [online demo](https://rudnerbjoern.github.io/SonicContour/#demo) without installing SonicContour. The [virtual stage guide](docs/integrations/lighting-plan-v1.md) explains how each fixture group responds to the music.
+- Publish the GitHub release wheel and source archive to TestPyPI, then verify both SHA-256 checksums before publishing to PyPI. Automated tests cover conflicting files and incomplete uploads.
+- Keep the README wheel download link and installation command in sync with each release. Regression tests check both version references.
+- Restore automatic pull request labels for branches in the same repository. The labeler skips forks and Dependabot.
+
 ## 0.3.0 — 2026-12-18
 
 - Analyze WAV, FLAC, AIFF and Ogg Vorbis alongside MP3 in Python, the CLI, mixed batches and the listening room. Full results include the detected format, codec and bit depth when available. Earlier 1.0 analyses still load.

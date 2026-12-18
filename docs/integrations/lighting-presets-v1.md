@@ -94,10 +94,8 @@ for a known constant tempo. It disables tempo change detection.
 
 ## Optional controller policy for slow fixtures
 
-The [optional lighting plan proposal](lighting-plan-v1.md) illustrates how
-to apply these decisions separately to PARs, bars, moving heads, mirror-ball
-spots and dedicated strobes.
-
+The [virtual stage](lighting-plan-v1.md) illustrates how different fixture
+groups respond to the same analysis.
 
 The following policy belongs in the OSC/DMX receiver. The JSON file above
 contains only settings SonicContour accepts today. Try the presets first.
