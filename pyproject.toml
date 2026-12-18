@@ -56,7 +56,12 @@ include = [
 exclude = ["**/__pycache__/**", "**/*.pyc", "**/*.mp3", "**/*.wav"]
 
 [tool.pyright]
-include = ["src/soniccontour"]
+include = [
+    "src/soniccontour",
+    "examples/listen.py",
+    "examples/generate_house.py",
+    "examples/generate_demo.py",
+]
 typeCheckingMode = "strict"
 pythonVersion = "3.12"
 stubPath = "typings"
@@ -77,7 +82,12 @@ pythonpath = ["."]
 addopts = "--strict-markers --strict-config"
 
 [tool.coverage.run]
-source = ["soniccontour"]
+# Keep unexecuted modules in the totals even when VS Code passes --cov=.
+source_dirs = ["src/soniccontour"]
+omit = [
+    ".github/*", ".local-validation/*", ".tools/*", ".venv*/*",
+    "build/*", "dist/*", "docs/*", "examples/*", "scripts/*", "tests/*", "website/*",
+]
 relative_files = true
 
 [tool.coverage.report]

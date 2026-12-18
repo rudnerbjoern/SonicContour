@@ -35,11 +35,12 @@ class _Options(argparse.Namespace):
 
 def _parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
-        prog="soniccontour", description="Analyze MP3 files offline and write UTF-8 JSON."
+        prog="soniccontour",
+        description="Analyze MP3, WAV, FLAC, AIFF and Ogg Vorbis files offline and write UTF-8 JSON.",
     )
-    parser.add_argument("file", nargs="?", type=Path, help="Path to the input MP3")
+    parser.add_argument("file", nargs="?", type=Path, help="Path to the input audio file")
     parser.add_argument(
-        "--batch", type=Path, nargs="+", metavar="MP3", help="Analyze a list of files in order"
+        "--batch", type=Path, nargs="+", metavar="AUDIO", help="Analyze a list of files in order"
     )
     parser.add_argument(
         "--workers", type=int, help="Maximum concurrent files for --batch (1 runs sequentially)"
@@ -152,13 +153,13 @@ def main() -> None:
     parser = _parser()
     options = parser.parse_args(namespace=_Options())
     if sum((options.schema, options.file is not None, options.batch is not None)) != 1:
-        parser.error("Provide an MP3 file, --batch or --schema.")
+        parser.error("Provide an audio file, --batch or --schema.")
     if options.workers is not None and (not options.batch or options.workers < 1):
         parser.error("--workers requires --batch and a positive integer.")
     if options.schema and options.cache_dir is not None:
-        parser.error("--cache-dir requires an MP3 or --batch.")
+        parser.error("--cache-dir requires an audio file or --batch.")
     if options.hysteresis is not None and (not options.lighting or options.schema):
-        parser.error("--hysteresis requires an MP3 and --lighting.")
+        parser.error("--hysteresis requires an audio file and --lighting.")
     if options.output and options.output.suffix.lower() != ".json":
         parser.error("The output filename must end in .json.")
     try:

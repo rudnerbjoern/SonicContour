@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>SonicContour · Offline music analysis for Python</title>
-  <meta name="description" content="Analyze MP3 tempo, musical key and energy on your computer. Hear an original house track, explore the energy curve and get started with the CLI or Python API.">
+  <meta name="description" content="Analyze tempo, musical key and energy in MP3, WAV, FLAC, AIFF and Ogg Vorbis recordings. Hear an original house track, explore the energy curve and get started with the CLI or Python API.">
   <meta name="theme-color" content="#0c1016">
   <link rel="icon" href="./icon.svg">
   <link rel="stylesheet" href="./style.css">
@@ -37,7 +37,7 @@
         </g>
       </svg>
       <div class="intro">
-        <p class="eyebrow">Offline MP3 analysis</p>
+        <p class="eyebrow">Offline audio analysis</p>
         <h1 id="heading">Discover the<br><em>shape of music.</em></h1>
         <p>Find BPM, key and energy for a song or a whole library. Run locally with Python or the CLI.</p>
         <div class="links">
@@ -114,8 +114,8 @@ print(entry.bpm, entry.key, entry.energy)</code></pre>
         </div>
         <div>
           <h3>A collection from the CLI</h3>
-          <p>Replace the sample paths with your own MP3s.</p>
-          <pre tabindex="0"><code>uv run soniccontour --batch "first.mp3" "second.mp3" --summary -o library.json</code></pre>
+          <p>Mix MP3, WAV, FLAC, AIFF and Ogg Vorbis files in one batch.</p>
+          <pre tabindex="0"><code>uv run soniccontour --batch "first.flac" "second.wav" --summary -o library.json</code></pre>
           <p>Omit <code>--summary</code> to keep the timeline and all detected changes. The original files stay untouched.</p>
         </div>
       </div>

@@ -1,11 +1,11 @@
 # Python API
 
-Use `analyze` for one MP3 and `analyze_batch` for a collection. Each successful
+Use `analyze` for one recording and `analyze_batch` for a collection. Each successful
 analysis gives you a `Track`. Call `track.summary()` to extract a typed
 `TrackSummary` for a music catalog. See the [JSON reference](json.md)
 for fields and units. Run examples with the package installed.
 
-## Analyze one MP3
+## Analyze one recording
 
 ```python
 from pathlib import Path
@@ -26,7 +26,7 @@ with Path("analysis.json").open("x", encoding="utf-8") as output:
 
 `analyze(path, *, interval_s=1.0, min_change=1.0, min_beats=2.0, persistent_beats=8.0, tempo_percent=5.0, tempo_seconds=8.0, bpm=None, bpm_range=None, cache_dir=None) -> Track` accepts a string or a path-like object yielding a string. All other arguments are keyword-only. You can pass them directly or unpack a validated `Settings` object as above. See the [settings table](cli.md#settings) for ranges and units.
 
-The analysis reads a local MP3, leaves it unchanged and returns an immutable result. Invalid settings, invalid paths and unreadable audio can raise `ValueError`. Saving JSON is a separate operation. Opening a file in exclusive creation mode (`"x"`) protects existing output and raises `FileExistsError` on a name collision.
+The analysis reads a local [audio file](../README.md#supported-audio), leaves it unchanged and returns an immutable result. Invalid settings, invalid paths and unreadable audio can raise `ValueError`. Saving JSON is a separate operation. Opening a file in exclusive creation mode (`"x"`) protects existing output and raises `FileExistsError` on a name collision.
 
 ## Build a music library
 
@@ -201,4 +201,4 @@ Use `track.at(position_s)` or the lighting timeline for playback.
 | `Track.from_json(data)` | Validated track from JSON text or bytes |
 | `Track.model_json_schema()` | Dictionary describing the data contract |
 
-Invalid JSON or a payload that fails model validation raises a Pydantic validation error, a subclass of `ValueError`. Loading JSON performs no MP3 decoding. The model requires known fields and finite numbers. Data producers must also preserve the time ordering described in the [JSON reference](json.md).
+Invalid JSON or a payload that fails model validation raises a Pydantic validation error, a subclass of `ValueError`. Loading JSON performs no audio decoding. The model requires known fields and finite numbers. Data producers must also preserve the time ordering described in the [JSON reference](json.md).

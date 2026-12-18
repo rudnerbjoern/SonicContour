@@ -17,7 +17,7 @@ From a source checkout with the [locked environment](../README.md#try-it-locally
 uv run --locked python -m examples.listen
 ```
 
-1. Click **A/B review** on the demo **before** opening your first MP3. The demo
+1. Click **A/B review** on the demo **before** opening your first recording. The demo
    shows estimates at startup, so it is for practice. Open a fresh recording
    with the review panel active. Look for **Calibration**. Use **Practice only**
    to explore freely. Practice reviews are excluded from blind scoring.
@@ -41,7 +41,7 @@ uv run --locked python -m examples.listen
    or **Unsure** when appropriate. Click **Reveal** to see the assignment.
    The active curve is solid and the alternate dashed. Open **Lighting and
    timing details** to inspect crossings, annotated events and clipping.
-   Use **Save review** and keep the downloaded `.review.json` with that MP3.
+   Use **Save review** and keep the downloaded `.review.json` with that recording.
 7. Reload the review with the same recording and settings. Check the passages,
    marks and assignment. Repeat with a second recording. Include both in the
    calibration group if the ratings were blind.

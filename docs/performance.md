@@ -42,10 +42,10 @@ repository. Entries contain a checksum and detailed analysis JSON, including
 filenames and any artist or title. Anyone able to write to that directory could
 replace both the checksum and the result. Use `Track.to_json()` for an export.
 
-A lookup hashes all MP3 bytes, including tags, with SHA-256. The filename,
+A lookup hashes all source bytes, including tags, with SHA-256. The filename,
 all analysis settings, package version and analysis revision are part of the key.
 The same input and settings share results between Python, CLI and batch calls.
-Lighting is derived on demand. A hit still requires reading the MP3, so storage
+Lighting is derived on demand. A hit still requires reading the file, so storage
 speed and file size matter. Use `Track.from_json()` for playback without the file.
 
 Invalid checksums, malformed results and read errors cause fresh analysis.

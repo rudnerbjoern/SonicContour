@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-only
-"""Print an MP3 analysis as UTF-8 JSON."""
+"""Print an audio analysis as UTF-8 JSON."""
 
 import argparse
 import sys
@@ -9,11 +9,11 @@ from soniccontour import analyze
 
 
 def main() -> None:
-    """Analyze the MP3 at the supplied path."""
+    """Analyze the recording at the supplied path."""
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("mp3", type=Path)
+    parser.add_argument("file", type=Path)
     args = parser.parse_args()
-    track = analyze(args.mp3)
+    track = analyze(args.file)
     sys.stdout.buffer.write((track.to_json(indent=2) + "\n").encode("utf-8"))
 
 

@@ -13,7 +13,7 @@ These records refer to dependency metadata in the locked development environment
 | [NumPy](https://numpy.org/) 2.5.5 | Sample arrays, numerical statistics and interpolation | BSD-3-Clause, 0BSD, MIT, Zlib and CC0-1.0 per distribution metadata. See its included notices for bundled components. |
 | [SciPy](https://scipy.org/) 1.18.1 | Signal processing, FFT, filtering and peak detection | BSD-3-Clause with further notices for bundled numerical libraries |
 | [SoundFile](https://github.com/bastibe/python-soundfile) 0.14.0 | Decode audio and encode synthetic fixtures | BSD-3-Clause. Some platform wheels include [libsndfile](https://github.com/libsndfile/libsndfile) under the LGPL and separate codec components. |
-| [Mutagen](https://github.com/quodlibet/mutagen) 1.48.1 | MP3 bitrate and title/artist metadata | GPL-2.0-or-later |
+| [Mutagen](https://github.com/quodlibet/mutagen) 1.48.1 | Audio stream information and ID3 metadata | GPL-2.0-or-later |
 | [pyloudnorm](https://github.com/csteinmetz1/pyloudnorm) 0.2.0 | Integrated loudness | MIT |
 | [Pydantic](https://github.com/pydantic/pydantic) 2.14.4 | Validation, serialization and JSON schema | MIT |
 

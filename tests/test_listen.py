@@ -6,12 +6,14 @@ import json
 from collections.abc import Iterator
 from contextlib import closing
 from http.client import HTTPConnection
+from io import BytesIO
 from pathlib import Path
 from threading import Thread
 
 import pytest
+import soundfile as sf
 
-from examples.generate_demo import write_demo
+from examples.generate_demo import SAMPLE_RATE, bass_break, write_demo
 from examples.listen import create_server
 from soniccontour import LightingTrack, Track
 
@@ -30,7 +32,13 @@ def listener() -> Iterator[int]:
 
 
 def _request(
-    port: int, path: str, body: bytes | None = None, *, local: bool = True, status: int = 200
+    port: int,
+    path: str,
+    body: bytes | None = None,
+    *,
+    local: bool = True,
+    status: int = 200,
+    mime: str = "audio/mpeg",
 ) -> bytes:
     with closing(HTTPConnection("127.0.0.1", port, timeout=30)) as client:
         origin = f"http://127.0.0.1:{port}" if local else "https://example.org"
@@ -38,7 +46,7 @@ def _request(
             "GET" if body is None else "POST",
             path,
             body=body,
-            headers={"Origin": origin, "Content-Type": "audio/mpeg"},
+            headers={"Origin": origin, "Content-Type": mime},
         )
         with client.getresponse() as response:
             assert response.status == status
@@ -92,6 +100,23 @@ def test_listening_workspace(listener: int, tmp_path: Path) -> None:
         assert curve[event.start_s - 0.00001] == pytest.approx(event.before, abs=0.01)
     assert curve[track.file.duration_s] == track.at(track.file.duration_s).level
     assert result["seconds"] >= 0
+
+
+def test_local_audio_preview(listener: int) -> None:
+    source = BytesIO()
+    sf.write(source, bass_break(), SAMPLE_RATE, format="AIFF", subtype="PCM_24")
+    payload = source.getvalue()
+    mime = "application/octet-stream"
+    result = json.loads(_request(listener, "/analyze", payload, mime=mime))
+    assert result["track"]["file"]["format"] == "AIFF"
+    assert result["digest"] == hashlib.sha256(payload).hexdigest()
+    _request(listener, "/preview", payload, local=False, status=403, mime=mime)
+    _request(listener, "/preview", payload, status=403, mime="text/plain")
+    wav = _request(listener, "/preview", payload, mime=mime)
+    with sf.SoundFile(BytesIO(wav)) as preview:
+        assert (preview.format, preview.subtype) == ("WAV", "PCM_16")
+        assert preview.samplerate == SAMPLE_RATE
+        assert len(preview) == len(bass_break())
 
 
 def test_fixed_bpm(listener: int) -> None:

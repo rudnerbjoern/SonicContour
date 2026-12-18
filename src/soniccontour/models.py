@@ -77,6 +77,9 @@ class Settings(Model):
         return self
 
 
+type AudioFormat = Literal["MP3", "WAV", "FLAC", "AIFF", "OGG"]
+
+
 class AudioFile(Model):
     """Source measurements before downmixing and optional identifying tags."""
 
@@ -86,6 +89,9 @@ class AudioFile(Model):
     duration_s: Seconds
     sample_rate_hz: int
     bitrate_kbps: float | None
+    format: AudioFormat | None = None
+    codec: str | None = None
+    bit_depth: int | None = Field(default=None, gt=0)
     channels: int
     rms_dbfs: float | None
     peak_dbfs: float | None

@@ -2,11 +2,15 @@
 
 The console command and `python -m soniccontour` expose the same interface on Windows and Linux.
 
+Inputs can be mono or stereo MP3, PCM or floating-point WAV and AIFF, FLAC,
+or Ogg Vorbis. A batch can contain different formats. Other codecs such
+as Opus in an Ogg container are unsupported.
+
 ## Summarize songs for a music library
 
 ```sh
 soniccontour "song.mp3" --summary
-soniccontour --summary --batch "first.mp3" "second.mp3" -o library.json
+soniccontour --summary --batch "first.flac" "second.aiff" -o library.json
 soniccontour --summary --schema
 ```
 
@@ -36,7 +40,7 @@ uv run python examples/playback.py tests/fixtures/demo-v1.json --time 5 --lookah
 
 ## Analyze your own track
 
-For one analysis, pass the MP3 path as a positional argument. Quote paths containing spaces.
+For one analysis, pass the input file path as a positional argument. Quote paths containing spaces.
 
 ```sh
 soniccontour --help
@@ -80,7 +84,7 @@ soniccontour --lighting --schema
 `--lighting` selects the [integer lighting format](json.md#lighting-format).
 The optional `--hysteresis` margin is measured in energy levels, from 0 inclusive
 to 0.5 exclusive. It defaults to 0.2 and applies only to lighting exports of an
-MP3. Playback examples accept complete analyses and lighting timelines.
+audio file. Playback examples accept complete analyses and lighting timelines.
 Use summaries for catalogs only.
 
 ## Settings

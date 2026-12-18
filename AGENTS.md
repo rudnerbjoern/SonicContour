@@ -21,7 +21,7 @@ Before drafting a commit message, inspect the exact staged diff for the authoriz
 
 ## Release preparation
 
-- Record pending changes in the first `## Unreleased` section of `CHANGELOG.md`. Keep past releases and roadmap milestones intact.
+- Summarize pending changes by outcome in the first `## Unreleased` section of `CHANGELOG.md`. Before adding an entry, check for a related one and update it in place. Combine work across tasks, commits and PRs into one concise entry per topic, including test improvements. Omit intermediate steps and work logs. Keep past releases and roadmap milestones intact.
 - Use `uv run --locked python scripts/prepare_release.py X.Y.Z --dry-run` to rehearse a release from committed HEAD. Replace `X.Y.Z` with the requested package version. Uncommitted edits are outside the rehearsal.
 - For an authorized release PR, run `uv run --locked python scripts/prepare_release.py X.Y.Z` from an up-to-date `main`. This runs the checks itself, commits the tested release files on `release/X.Y.Z`, pushes the branch and opens the PR. Follow [the release guide](CONTRIBUTING.md#publish-a-github-release) for verification and retries.
 - Keep the analysis schema version independent. Leave merging to the maintainer unless explicitly requested. Merging a release PR triggers publication after the main checks pass.
