@@ -2,11 +2,11 @@
 
 ## Unreleased
 
-- Analyze WAV, FLAC, AIFF and Ogg Vorbis alongside MP3 in Python, the CLI, mixed batches and the listening room. Full results include the detected format, codec and bit depth when available.
+- Analyze WAV, FLAC, AIFF and Ogg Vorbis alongside MP3 in Python, the CLI, mixed batches and the listening room. Full results include the detected format, codec and bit depth when available. Earlier 1.0 analyses still load.
 - Export compact library records with `Track.summary()`, `--summary` or **Save summary**.
 - Sort tracks by `energy.normalized_level` with partial loudness compensation. Find the strongest 15-second passage with `energy.peak_level` and its timestamps, or jump to it in the listening room. Reanalyze older files to populate these fields. The original energy score is unchanged.
 - The listening room opens in detailed analysis mode and offers mouse, keyboard and touch help for all five detection settings. Lighting controls load on demand.
-- Explore **Neon Tides**, the new house demo shared by the listening room and the GitHub Pages site. Preview the site locally, jump between five sections and download the MP3 or its analysis.
+- Explore **Neon Tides** in the listening room and the [local preview of the GitHub Pages site](CONTRIBUTING.md#github-pages). Jump between five sections or download the MP3 and its analysis.
 - Preview five fixture groups on the optional [virtual stage](docs/listening.md#virtual-stage) with live levels and strobe direction. Use the [lighting presets and rehearsal guide](docs/integrations/lighting-presets-v1.md) to reduce rapid changes between adjacent levels.
 - Compare energy and lighting in [blind A/B reviews](docs/calibration.md) with passage loops and locally saved ratings. Evaluate loudness and rhythm weighting on a synthetic benchmark and held-out recordings.
 - Fixed VS Code test discovery on Windows and conflicting Pylance settings. Strict type checks now cover the listening room and both demo generators.

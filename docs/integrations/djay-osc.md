@@ -9,7 +9,7 @@ rapid stage reversals and keep important changes on the beat.
 
 ```mermaid
 flowchart TD
-    file["MP3 file"] --> analysis["SonicContour offline analysis"]
+    file["Audio file"] --> analysis["SonicContour offline analysis"]
     analysis --> saved["Saved JSON analysis"]
     saved --> bridge["DjayBridge"]
 
@@ -26,7 +26,7 @@ flowchart TD
     controller -->|DMX| lights["Lighting fixtures"]
 ```
 
-Analyze each MP3 once before the set. During playback, `DjayBridge` matches each of the four decks to a saved analysis and looks up the current position. Your receiver decodes the OSC packets. Your controller decides which decks are audible, schedules effects and sends DMX commands.
+Analyze each [supported recording](../../README.md#supported-audio) once before the set. During playback, `DjayBridge` matches each of the four decks to a saved analysis and looks up the current position. Your receiver decodes the OSC packets. Your controller decides which decks are audible, schedules effects and sends DMX commands.
 
 ## Try it without hardware
 
@@ -122,7 +122,7 @@ Pass full OSC paths. The table shows suffixes after `/djay/turntable1/`. The oth
 
 The song messages have no unique file path. Resolve djay text escapes such as `\123` in the receiver before matching. The adapter normalizes Unicode to NFC, folds case, trims outer whitespace and allows a duration difference of up to 0.5 s. It activates exactly one match. Missing fields, no matches or multiple matches leave the deck without analysis.
 
-When a matched deck changes identifying metadata without an unload, the adapter discards the old values. It waits for fresh metadata and playback state. If some fields never arrive again, keep the deck inactive until a complete update. If an external library provides a reliable track ID, prefer it for distinguishing edits with identical metadata. Untagged MP3s remain analyzable even though this automatic matcher cannot identify them.
+When a matched deck changes identifying metadata without an unload, the adapter discards the old values. It waits for fresh metadata and playback state. If some fields never arrive again, keep the deck inactive until a complete update. If an external library provides a reliable track ID, prefer it for distinguishing edits with identical metadata. Untagged recordings remain analyzable even though this automatic matcher cannot identify them.
 
 ## Relate the two clocks
 

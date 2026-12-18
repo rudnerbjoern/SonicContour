@@ -1,7 +1,7 @@
 # Blind energy comparison
 
 Use this opt-in experiment to ask whether a score reflects musical drive. The
-control is SonicContour 0.2.0. The challenger adjusts the contribution of
+control is the current analysis of the recording. The challenger adjusts the contribution of
 loudness, rhythmic activity or bass. Both previews use the **same audio**.
 Switching A/B changes the analysis and lighting preview while playback continues.
 
