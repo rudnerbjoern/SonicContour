@@ -1,0 +1,144 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>SonicContour · Offline music analysis for Python</title>
+  <meta name="description" content="Analyze MP3 tempo, musical key and energy on your computer. Hear an original house track, explore the energy curve and get started with the CLI or Python API.">
+  <meta name="theme-color" content="#0c1016">
+  <link rel="icon" href="./icon.svg">
+  <link rel="stylesheet" href="./style.css">
+  <script defer src="./demo.js"></script>
+</head>
+<body>
+  <header>
+    <nav aria-label="Main">
+      <a class="brand" href="./"><img alt="" width="34" height="34" src="./icon.svg">SonicContour</a>
+      <a href="#demo">Demo</a>
+      <a href="#start">Quick start</a>
+      <a href="#guides">Guides</a>
+      <a class="repo" href="https://github.com/rudnerbjoern/SonicContour">GitHub ↗</a>
+    </nav>
+  </header>
+  <main>
+    <section class="hero" aria-labelledby="heading">
+      <svg class="art" viewBox="0 0 720 380" aria-hidden="true">
+        <defs>
+          <linearGradient id="spectrum">
+            <stop stop-color="#75efbf" stop-opacity="0"/>
+            <stop offset=".23" stop-color="#75efbf"/>
+            <stop offset=".48" stop-color="#6ce8ff"/>
+            <stop offset=".74" stop-color="#ac8bff"/>
+            <stop offset="1" stop-color="#cc92ff" stop-opacity="0"/>
+          </linearGradient>
+        </defs>
+        <g fill="none" stroke="url(#spectrum)" stroke-width="1.45" stroke-linejoin="round">
+          $contours
+        </g>
+      </svg>
+      <div class="intro">
+        <p class="eyebrow">Offline MP3 analysis</p>
+        <h1 id="heading">Discover the<br><em>shape of music.</em></h1>
+        <p>Find BPM, key and energy for a song or a whole library. Run locally with Python or the CLI.</p>
+        <div class="links">
+          <a class="primary" href="#start">Get started <span>↓</span></a>
+          <a href="https://github.com/rudnerbjoern/SonicContour/releases/latest">Releases ↗</a>
+        </div>
+      </div>
+    </section>
+    <section id="demo" aria-label="Interactive example">
+      <div class="player">
+        <audio id="audio" preload="metadata" data-src="./demo.mp3"></audio>
+        <button id="play" aria-label="Play demo" disabled>
+          <svg width="24" height="24" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+            <path d="M7 3v18l14-9z"/>
+          </svg>
+        </button>
+        <div class="track">
+          <h2>$title</h2>
+          <p>House · <span id="time">0.00</span> / $duration s</p>
+        </div>
+        <dl>
+          <div><dt>BPM</dt><dd>$bpm</dd></div>
+          <div><dt>Key</dt><dd>$key <small>· $camelot</small></dd></div>
+          <div><dt>Track energy</dt><dd>$energy <small>/ 10</small></dd></div>
+        </dl>
+      </div>
+      <div class="sections" role="group" aria-label="Play a section">
+        $sections
+      </div>
+      <div class="plot">
+        <svg viewBox="0 0 1000 100" preserveAspectRatio="none" role="img"
+          aria-label="Energy over time. The track builds from a quiet break to a stronger drop.">
+          <defs>
+            <linearGradient id="area" x2="0" y2="1">
+              <stop stop-color="#78ebc5" stop-opacity=".5"/>
+              <stop offset="1" stop-color="#78ebc5" stop-opacity="0"/>
+            </linearGradient>
+          </defs>
+          <polygon points="0,100 $curve 1000,100" fill="url(#area)"/>
+          <polyline points="$curve" fill="none" stroke="#78ebc5" stroke-width="2.5" vector-effect="non-scaling-stroke"/>
+        </svg>
+        <div class="highlight" aria-hidden="true"></div>
+        <div class="cursor" aria-hidden="true"></div>
+        <input aria-label="Seek in the demo" type="range" min="0" max="$duration" value="0" step="0.01" id="seek" disabled>
+      </div>
+      <div class="caption">
+        <p id="note">Select a section to listen. The labels follow the composition. SonicContour measures the curve.</p>
+        <div class="downloads">
+          <a href="./demo.mp3" download="SonicContour - $title.mp3">MP3 ↓</a>
+          <a href="./demo.json" download="SonicContour - $title.json">Analysis JSON ↓</a>
+        </div>
+      </div>
+      <noscript><p>Play the <a href="./demo.mp3">generated MP3</a> in your audio player.</p></noscript>
+    </section>
+    <section id="start">
+      <p class="eyebrow">Quick start</p>
+      <h2>Analyze your first track</h2>
+      <p>Install <a href="https://docs.astral.sh/uv/getting-started/installation/">uv</a> and Git on Windows or Linux.
+        Run these commands in a terminal to try the same demo.</p>
+      <pre tabindex="0"><code>git clone https://github.com/rudnerbjoern/SonicContour.git
+cd SonicContour
+uv sync --locked
+uv run python -m examples.generate_house demo.mp3
+uv run soniccontour demo.mp3 --summary</code></pre>
+      <div class="examples">
+        <div>
+          <h3>One track in Python</h3>
+          <p>Use the project environment to read catalog fields.</p>
+          <pre tabindex="0"><code><span>from</span> soniccontour <span>import</span> analyze
+
+track = analyze(<em>"demo.mp3"</em>)
+entry = track.summary()
+print(entry.bpm, entry.key, entry.energy)</code></pre>
+        </div>
+        <div>
+          <h3>A collection from the CLI</h3>
+          <p>Replace the sample paths with your own MP3s.</p>
+          <pre tabindex="0"><code>uv run soniccontour --batch "first.mp3" "second.mp3" --summary -o library.json</code></pre>
+          <p>Omit <code>--summary</code> to keep the timeline and all detected changes. The original files stay untouched.</p>
+        </div>
+      </div>
+    </section>
+    <section id="guides">
+      <p class="eyebrow">Documentation</p>
+      <h2>Explore SonicContour</h2>
+      <div class="guides">
+        <a href="https://github.com/rudnerbjoern/SonicContour/blob/main/docs/cli.md">Command line <span>↗</span></a>
+        <a href="https://github.com/rudnerbjoern/SonicContour/blob/main/docs/python-api.md">Python API <span>↗</span></a>
+        <a href="https://github.com/rudnerbjoern/SonicContour/blob/main/docs/json.md">JSON reference <span>↗</span></a>
+        <a href="https://github.com/rudnerbjoern/SonicContour/blob/main/docs/algorithms.md">Analysis methods <span>↗</span></a>
+        <a href="https://github.com/rudnerbjoern/SonicContour/blob/main/docs/performance.md">Batch processing <span>↗</span></a>
+        <a href="https://github.com/rudnerbjoern/SonicContour/blob/main/docs/listening.md">Local listening room <span>↗</span></a>
+      </div>
+      <p>For a visual review of your own music, run <code>uv run python -m examples.listen</code> locally.
+        The listening room also includes an optional virtual lighting stage.</p>
+    </section>
+  </main>
+  <footer>
+    <a class="brand" href="./"><img alt="" width="25" height="25" src="./icon.svg">SonicContour</a>
+    <a href="https://github.com/rudnerbjoern/SonicContour/blob/main/LICENSE">GPL-3.0-only</a>
+    <a href="https://github.com/rudnerbjoern/SonicContour/blob/main/CHANGELOG.md">Changelog ↗</a>
+  </footer>
+</body>
+</html>

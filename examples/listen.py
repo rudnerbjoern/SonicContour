@@ -17,7 +17,7 @@ import numpy as np
 import soundfile as sf
 from pydantic import BaseModel, ConfigDict, Field
 
-from examples.generate_demo import write_demo
+from examples.generate_house import write_house
 from soniccontour import PreparedTrack, Settings, Track, lighting
 from soniccontour._experiment import Variant, score
 from soniccontour.analyzer import prepare_snapshot
@@ -151,7 +151,19 @@ class _Session:
 class _Server(ThreadingHTTPServer):
     def __init__(self, port: int) -> None:
         self.session = _Session()
+        self._demo: bytes | None = None
+        self._demo_lock = threading.Lock()
         super().__init__(("127.0.0.1", port), _Handler)
+
+    def demo(self) -> bytes:
+        """Render the house track once per server, even if several tabs open together."""
+        with self._demo_lock:
+            if self._demo is None:
+                with TemporaryDirectory() as folder:
+                    path = Path(folder) / "demo.mp3"
+                    write_house(path)
+                    self._demo = path.read_bytes()
+            return self._demo
 
 
 class _Handler(BaseHTTPRequestHandler):
@@ -181,10 +193,8 @@ class _Handler(BaseHTTPRequestHandler):
         if self.headers.get("Host") != self._host:
             self.send_error(HTTPStatus.FORBIDDEN)
         elif self.path == "/demo.mp3":
-            with TemporaryDirectory() as folder:
-                path = Path(folder) / "demo.mp3"
-                write_demo(path)
-                self._reply(path.read_bytes(), "audio/mpeg")
+            assert isinstance(self.server, _Server)
+            self._reply(self.server.demo(), "audio/mpeg")
         elif self.path in _ROUTES:
             name, mime = _ROUTES[self.path]
             self._reply((_ASSETS / name).read_bytes(), mime + "; charset=utf-8")

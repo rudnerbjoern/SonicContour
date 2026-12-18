@@ -6,10 +6,12 @@ import json
 from collections.abc import Iterator
 from contextlib import closing
 from http.client import HTTPConnection
+from pathlib import Path
 from threading import Thread
 
 import pytest
 
+from examples.generate_demo import write_demo
 from examples.listen import create_server
 from soniccontour import LightingTrack, Track
 
@@ -45,10 +47,29 @@ def _request(
             return response.read()
 
 
-def test_listening_workspace(listener: int) -> None:
+def test_house_demo(listener: int) -> None:
+    """Check the default analysis against the arrangement of Neon Tides."""
+    audio = _request(listener, "/demo.mp3")
+    result = json.loads(_request(listener, "/analyze", audio))
+    track = Track.model_validate(result["track"])
+    assert "lighting" not in result
+    assert track.file.title == "Neon Tides"
+    assert track.file.duration_s == pytest.approx(60, abs=0.1)
+    assert track.bpm.average == pytest.approx(128, abs=0.25)
+    assert track.key.name == "A minor"
+    assert any(
+        event.kind == "step" and event.after > event.before and abs(event.start_s - 37.5) <= 0.25
+        for event in track.energy.changes
+    )
+    assert _request(listener, "/demo.mp3") == audio
+
+
+def test_listening_workspace(listener: int, tmp_path: Path) -> None:
     for route in ("/", "/app.css", "/app.js", "/choreography.js", "/stage.js"):
         assert _request(listener, route)
-    audio = _request(listener, "/demo.mp3")
+    path = tmp_path / "four-beat-break.mp3"
+    write_demo(path)
+    audio = path.read_bytes()
     result = json.loads(_request(listener, "/analyze?min_change=0.9&hysteresis=0.35", audio))
     track = Track.model_validate(result["track"])
     assert b'id="trends"' in _request(listener, "/")

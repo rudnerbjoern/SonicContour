@@ -1,0 +1,129 @@
+/* SPDX-License-Identifier: GPL-3.0-only */
+:root {
+  color-scheme: dark;
+  --bg: #0c1016;
+  --ink: #f3f6fc;
+  --text: #b6c0d0;
+  --line: #2a3241;
+  --mint: #78ebc5;
+  font: 16px/1.6 "Segoe UI", system-ui, sans-serif;
+  color: var(--ink);
+  background: var(--bg);
+}
+* { box-sizing: border-box }
+body, h1, h2, h3, p, dl, dd { margin: 0 }
+header { border-bottom: 1px solid var(--line) }
+main, nav, footer { width: min(1120px, 90%); margin: auto }
+nav, footer, .brand, .links, .player, dl, .caption { display: flex; align-items: center }
+nav, footer { gap: 30px; min-height: 78px; font-size: .94rem }
+.brand { margin-right: auto; gap: 10px; font-size: 1.35rem; letter-spacing: -.05em; font-weight: 720; color: var(--ink) }
+a { color: var(--mint); text-underline-offset: .2em }
+nav a, footer a, .links a, .caption a, .guides a { text-decoration: none; font-weight: 600 }
+nav a, footer a { color: var(--text) }
+a:hover { color: white; text-decoration: underline }
+.repo { border: 1px solid #40485a; padding: 6px 16px; border-radius: 9px; color: var(--ink) }
+:focus-visible, .plot:focus-within { outline: 3px solid #ffcc83; outline-offset: 4px }
+section { scroll-margin-top: 20px }
+.hero { position: relative; padding: clamp(42px,5vw,75px) 0 }
+.art {
+  position: absolute; width: 61%; height: 100%; right: -4%; top: 0;
+  background: radial-gradient(ellipse at 63% 53%, #20335785, transparent 63%);
+  mask-image: linear-gradient(90deg, transparent, black 16%, black 91%, transparent);
+}
+.intro { position: relative; width: 51% }
+p { color: var(--text) }
+.eyebrow, dt { font: 600 .75rem/1.5 Consolas, monospace; letter-spacing: .13em; text-transform: uppercase }
+.eyebrow { color: var(--mint); margin-bottom: 16px }
+h1 { font-size: clamp(3rem,5.9vw,4.85rem); line-height: 1.02; letter-spacing: -.063em; font-weight: 740 }
+em { color: var(--mint); font-style: normal }
+.intro h1 + p { max-width: 460px; font-size: 1.15rem; margin-top: 21px }
+.links { gap: 26px; margin-top: 27px; font-size: .96rem }
+.links a:not(.primary) { color: var(--ink) }
+.primary, #play { color: #0b201f; background: var(--mint); border: 0 }
+.primary { padding: 11px 20px; border-radius: 9px }
+.primary span { margin-left: 10px }
+.primary:hover, #play:hover { background: #adffe6; color: #0b201f; text-decoration: none }
+#demo { background: #151c27; border-radius: 18px; border: 1px solid #334053; box-shadow: 0 16px 54px #0003; padding: 24px 30px }
+.player { gap: 18px }
+#play { display: grid; place-items: center; cursor: pointer; border-radius: 50%; width: 48px; height: 48px; flex: none }
+#play:disabled { opacity: .5 }
+.track h2, h3 { font-size: 1.23rem; letter-spacing: -.035em }
+.track p, .caption { font-size: .9rem }
+#time, dd { font-variant-numeric: tabular-nums }
+dl { margin-left: auto; gap: clamp(24px, 5vw, 72px) }
+dt { color: #a4b1c7 }
+dd { font-weight: 650; font-size: 1.22rem }
+dd small { color: var(--text); font-weight: 450 }
+dl div:last-child dd { color: var(--mint) }
+.plot {
+  height: 112px; position: relative; margin: 0 0 16px;
+  background: linear-gradient(#293341 1px, transparent 1px) 0 0 / 100% 25%,
+    linear-gradient(90deg, #293341 1px, transparent 1px) 0 0 / 6.25% 100%, #101620;
+  border-bottom: 1px solid #293341;
+}
+.plot svg, #seek { position: absolute; inset: 0; width: 100%; height: 100% }
+.sections { display: flex; margin-top: 21px }
+.sections button {
+  cursor: pointer; border: 0; border-top: 2px solid transparent; padding: 9px 0;
+  background: #1c2534; color: var(--text); font: 600 .85rem "Segoe UI", system-ui, sans-serif;
+}
+.sections button + button { border-left: 1px solid #354153 }
+.sections button:hover { color: white; background: #29364a }
+.sections button[aria-current] { color: #decaff; border-top-color: #b79aff; background: #312e4e }
+.sections button:focus-visible { z-index: 1; outline-offset: -2px }
+.highlight { position: absolute; height: 100%; background: #b79aff18; border-inline: 1px dashed #bb9dff }
+.downloads { display: flex; gap: 20px }
+.cursor { position: absolute; height: 100%; width: 2px; background: white; left: 0 }
+#seek { opacity: 0; cursor: pointer; margin: 0 }
+.caption { justify-content: space-between; gap: 10px; flex-wrap: wrap }
+.caption a { white-space: nowrap }
+#start, #guides { padding-top: 80px }
+h2 { font-size: clamp(1.9rem, 3.5vw, 2.7rem); letter-spacing: -.045em; line-height: 1.2 }
+#start p, #guides p { max-width: 74ch; margin-block: 12px }
+pre { padding: 20px; background: #131a24; border: 1px solid var(--line); border-radius: 12px; overflow-x: auto }
+code { font: .9rem/1.65 Consolas, "Liberation Mono", monospace; color: #dce5f6 }
+code span { color: #c3adff }
+.examples, .guides { display: grid; gap: 30px; grid-template-columns: repeat(2, minmax(0, 1fr)); margin-top: 30px }
+.examples pre { white-space: pre-wrap; overflow-wrap: anywhere }
+.guides { grid-template-columns: repeat(3, 1fr); gap: 0 32px; margin-bottom: 24px }
+.guides a { display: flex; justify-content: space-between; padding: 14px 0; border-top: 1px solid var(--line); color: var(--ink) }
+.guides span { color: var(--mint) }
+footer { margin-top: 70px; border-top: 1px solid var(--line); font-size: .85rem }
+footer .brand { font-size: 1rem }
+@media (max-width: 850px) {
+  .hero { padding-block: 42px }
+  .intro { width: 65% }
+  .art { width: 56%; opacity: .76; right: -5%; mask-image: linear-gradient(90deg, transparent, black 35%) }
+  .intro h1 + p { max-width: 36ch; font-size: 1rem }
+  .player { flex-wrap: wrap }
+  dl { width: 100%; justify-content: space-between }
+  .guides { grid-template-columns: repeat(2, 1fr) }
+}
+@media (max-width: 660px) {
+  nav, footer { gap: 14px; min-height: 64px; font-size: .84rem }
+  .brand { font-size: 1.13rem; gap: 6px }
+  nav a[href="#demo"], nav a[href="#guides"], footer .brand img { display: none }
+  .repo { padding: 5px 8px }
+  .intro { width: 100% }
+  .hero { display: flex; flex-direction: column-reverse; padding: 36px 0 12px }
+  h1 { font-size: clamp(2.35rem, 11vw, 3.6rem) }
+  .art { position: static; width: 100%; height: auto; max-height: 200px; mask-image: none; opacity: 1 }
+  .links { margin-top: 18px }
+  #demo { padding: 17px }
+  .player { gap: 14px }
+  dl { gap: 8px }
+  dt { font-size: .63rem; letter-spacing: .06em }
+  dd { font-size: 1rem }
+  .sections { margin-top: 14px }
+  .sections button { font-size: clamp(.61rem, 2.85vw, .81rem); min-height: 40px }
+  .plot { height: 90px; margin-bottom: 14px }
+  .examples, .guides { grid-template-columns: minmax(0, 1fr) }
+  #start, #guides { padding-top: 44px }
+  pre { font-size: .8rem; padding: 14px }
+  footer { flex-wrap: wrap; padding-block: 18px }
+}
+@media (max-width: 390px) {
+  nav a[href="#start"] { display: none }
+  dd small { display: block }
+  dl { align-items: flex-start }
+}

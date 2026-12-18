@@ -21,20 +21,27 @@ on the demo before opening a fresh recording. Save those ratings separately from
 
 ## Try the demo
 
+The room opens with **Neon Tides**, a 60-second house track at 128 BPM.
+Select **Load demo** to return to it after opening your own MP3. The local
+server synthesizes the track once per session. The arrangement starts with
+an intro, then a chorus at 7.5 s, a build-up at 22.5 s, a drop at 37.5 s
+and an outro at 52.5 s. SonicContour detects energy changes from the audio
+independently of these section times.
+
 1. Press **Play**. The top waveform shows the audio and the green curve shows
    energy on a 1–10 scale. The vertical white line follows playback.
-2. Select **Listen** beside the first detected step. With the default three-second
-   pre-roll, playback starts near 5.16 s. Listen for the bass to disappear at
-   8.17 s and return two seconds later. The demo has a constant tempo of 120 BPM.
+2. Select **Listen** beside the rise at **37.50 s**. With the default three-second
+   pre-roll, playback starts near 34.50 s. Listen for the brief break at the end
+   of the build-up and the kick and bass coming back together.
 3. Click a time to jump directly to a change. Drag across the timeline to seek.
    Use **+** and **−** to zoom around the playhead. The previous and next buttons
    follow your annotations in **My marks**, long movements in **Trends** and detected events elsewhere.
 4. Toggle **Detected changes** to hide the event flags. Green flags indicate rises,
    coral flags indicate falls and gold flags show your marks. Shading spans ramps.
 5. Turn on **Light preview** above the waveform. The virtual stage opens
-   below the player. At **8.16 s**, watch the beams narrow and the LED bars
-   contract toward the center. At **10.17 s**, the wash opens and the floor
-   beams cross. Blue and amber panels mark the two edges of the break.
+   below the player. Replay the drop and watch the stage respond to the fall
+   near **36.52 s** and the rise at **37.50 s**. Compare the energy during the
+   drop with the quieter outro.
 
 ## Virtual stage
 
