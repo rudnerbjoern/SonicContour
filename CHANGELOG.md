@@ -1,5 +1,18 @@
 # Changelog
 
+## Unreleased
+
+- Added live percentages beside the virtual stage controls, including the direction of each strobe accent.
+- Added `Track.summary()`, `--summary` and **Save summary** for compact music library records.
+- Made detailed analysis the default in the listening room. Lighting controls load on demand.
+- Added an optional [virtual stage](docs/listening.md#virtual-stage) with five fixture groups, gradual builds and full-stage changes on strong steps in the listening room.
+- Added [versioned lighting presets](docs/integrations/lighting-presets-v1.md) and a rehearsal guide for reducing rapid changes between adjacent stages.
+- Added `energy.peak_level` and source times for the strongest 15-second passage. Select its time range in the listening room to jump there.
+- Added mouse, keyboard and touch help for all five detection settings.
+- Added `energy.normalized_level` for sorting tracks with partial loudness compensation. The original track score, playback queries and lighting exports stay unchanged. Reanalyze older files to populate the new field.
+- Added [blind A/B reviews](docs/calibration.md) with passage loops, separate intensity and lighting judgments, and local review files.
+- Added offline experiments for loudness and rhythm weighting, a generated benchmark and evaluation on held-out recordings.
+
 ## 0.2.0 — 2026-12-17
 
 - Added `prepare()` for repeated analysis and reused decoded audio and waveform

@@ -2,30 +2,49 @@
 
 *Discover the shape of music.*
 
-SonicContour is a Python library and command-line tool that maps changes in musical intensity. Analyze an MP3 once, save the result as JSON and query it during playback. Use the same timeline to plan a lighting scene, synchronize a visual effect or choose a video edit point.
+SonicContour is an offline Python library and command-line tool for music analysis.
+Find the **BPM, musical key and overall energy** of an MP3 or prepare a catalog
+for an entire music library. Save a compact JSON summary for each song or keep
+the full analysis to explore changes in tempo, key and intensity.
 
-## What changes at this point in the song?
-
-The included synthetic example holds a steady 120 BPM. At 8.17 seconds the bass disappears for four beats. At 10.17 seconds it returns. A tempo-only controller misses both changes. SonicContour estimates the time, strength and duration of each transition independently of the one-second overview.
-
-## Listen and mark changes
-
-Run the optional [listening room](docs/listening.md) from the repository root
-with [uv](https://docs.astral.sh/uv/).
+## Analyze one song
 
 ```sh
-uv run --locked python -m examples.listen
+soniccontour "song.mp3" --summary
 ```
 
-Play the synthetic demo or drop an MP3 into the local browser window. Mark
-steps and ramps by ear, reveal the detections and compare their timing.
-Change thresholds and reanalyze without losing your marks. Press Ctrl+C
-in the terminal to stop the server.
+A summary contains eight fields. For example, the generated demo produces
+values like these.
 
-The default **Lighting levels** view uses ten integer stages and a 0.2-level
-hysteresis margin. Choose **Detailed analysis** to see fractional energy.
-Use [lighting controls in Python](docs/python-api.md#lighting-controls) or
-[export them from the CLI](docs/cli.md#lighting-export).
+```json
+{
+  "bpm": 120,
+  "key": "D major",
+  "camelot": "10B",
+  "energy": 4.49,
+  "normalized_energy": 5.2,
+  "peak_energy": 4.189,
+  "duration_s": 22,
+  "lufs": -18.695
+}
+```
+
+Use **energy** for the intensity of the whole song on a 1–10 scale.
+Use **normalized_energy** to compare recordings mastered at different volumes.
+**peak_energy** measures the strongest 15-second passage. These scores use
+different calculations, so the passage score can be lower than the track score.
+
+## Build a music library
+
+```sh
+soniccontour --batch "first.mp3" "second.mp3" --summary -o library.json
+```
+
+Each entry contains the path, a summary and an error field. The batch keeps
+input order and reports unreadable files individually. Use
+[Python to scan a folder](docs/python-api.md#build-a-music-library) or
+[cache previous analyses](docs/performance.md#optional-result-cache)
+for repeated imports. SonicContour leaves your MP3s and their tags unchanged.
 
 ## Try it locally
 
@@ -34,17 +53,12 @@ Use [uv](https://docs.astral.sh/uv/) in the repository root on Windows or Linux.
 ```sh
 uv sync --locked
 uv run python examples/generate_demo.py demo.mp3
+uv run soniccontour demo.mp3 --summary
 uv run soniccontour demo.mp3 --output demo.json
 uv run python examples/playback.py demo.json --time 5 --lookahead 8
 ```
 
-Use new paths for the demo and its JSON. The commands preserve existing files. To explore the saved sample without generating audio, run this command.
-
-```sh
-uv run python examples/djay_osc.py tests/fixtures/demo-v1.json --time 5
-```
-
-The example simulates decoded player messages locally. You can try it without a controller or a network connection.
+Use new paths for the demo and its JSON. The commands preserve existing files.
 
 ## Use it in Python
 
@@ -56,7 +70,10 @@ from pathlib import Path
 from soniccontour import Track, analyze
 
 track = analyze("demo.mp3")
-print(track.bpm.average, track.key.camelot, track.energy.global_level)
+entry = track.summary()
+print(entry.bpm, entry.key, entry.camelot, entry.energy)
+print(track.energy.peak_level, track.energy.peak_start_s, track.energy.peak_end_s)
+print(track.energy.normalized_level)  # Compare recordings with different mastering levels.
 
 saved = Track.from_json(Path("demo.json").read_bytes())
 state = saved.at(time_s=5.0)
@@ -71,16 +88,41 @@ For ambiguous rhythms, try `analyze("song.mp3", bpm_range=(160, 190))` to prefer
 
 ## What the result contains
 
-- Global energy and local levels from 1 to 10, relative intensity and rhythmic activity from 0 to 100.
-- Steps and ramps with timing, direction, magnitude, estimated persistence and rate where defined.
-- Long energy rises and falls alongside short transitions. Use `track.trend_at(time_s)` to check the direction during playback.
 - Main and average BPM, tempo steps and continuous accelerations or slowdowns. Use `track.at(time_s).bpm` for the local rate.
 - Musical key, Camelot codes, alternatives and uncalibrated quality scores.
+- [Peak energy](docs/algorithms.md#peak-energy) and the start and end of the strongest 15-second passage.
+- Original track energy, a [loudness-compensated sorting score](docs/algorithms.md#sorting-by-energy) and local levels from 1 to 10. Relative intensity and rhythmic activity range from 0 to 100.
+- Steps and ramps with timing, direction, magnitude, estimated persistence and rate where defined.
+- Long energy rises and falls alongside short transitions. Use `track.trend_at(time_s)` to check the direction during playback.
 - Duration, sample rate, bitrate, channel count, RMS, integrated loudness and sample peak.
 
 The input file is opened for reading only. Existing analysis tags do not drive the estimates. The player supplies its own beat grid. SonicContour generates no cue points and sends no hardware commands.
 
-Energy is a musical estimate. Close harmonies, half-time grooves, overlapping instruments and quiet passages can make results ambiguous. Audition important changes before using them in a show. Saved JSON can identify a recording by filename, title and artist.
+Energy is a musical estimate. Close harmonies, half-time grooves, overlapping instruments and quiet passages can make results ambiguous. Review ambiguous results before using them to organize a collection. Saved JSON can identify a recording by filename, title and artist.
+
+## Listen and mark changes
+
+Run the optional [listening room](docs/listening.md) from the project root.
+
+```sh
+uv run --locked python -m examples.listen
+```
+
+Open an MP3 to see the tempo, key, energy scores and continuous energy
+curve. **Save summary** downloads a catalog entry. **Save analysis** includes
+the timeline. Try the 120 BPM demo to hear the bass disappear for four beats
+at 8.16 seconds and return at 10.17 seconds. Mark changes by ear and compare
+them with the detections.
+
+## Optional integrations
+
+Use the same analysis to synchronize a visual effect, choose a video edit
+point or [query the current position from djay](docs/integrations/djay-osc.md).
+For lighting, select **Lighting levels** or **Light preview** in the listening
+room, call [lighting()](docs/python-api.md#lighting-controls) in Python or use
+[--lighting](docs/cli.md#lighting-export). The [A/B review](docs/calibration.md)
+compares both energy estimates and lighting timing. Hardware control stays
+in the receiving application.
 
 ## Install in another project
 

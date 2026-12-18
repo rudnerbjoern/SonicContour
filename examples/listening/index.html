@@ -6,7 +6,10 @@
   <title>Listening room · SonicContour</title>
   <link rel="icon" href="data:,">
   <link rel="stylesheet" href="/app.css">
+  <script src="/choreography.js" defer></script>
+  <script src="/stage.js" defer></script>
   <script src="/app.js" defer></script>
+  <script src="/compare.js" defer></script>
 </head>
 <body>
   <header><nav>
@@ -33,17 +36,93 @@
           <div><dt id="bpmLabel">BPM</dt><dd id="bpm"></dd><dd id="otherBpm" hidden></dd></div>
           <div><dt>Key</dt><dd id="key"></dd></div>
           <div><dt>Track energy</dt><dd id="global"></dd></div>
+          <div id="normalizedStat" hidden title="Loudness-compensated energy for sorting tracks. Lighting follows the original energy.">
+            <dt>Normalized</dt><dd id="normalized"></dd>
+          </div>
+          <div id="peakStat" hidden>
+            <dt id="peakLabel">Peak energy</dt>
+            <dd id="peakLevel"></dd>
+            <dd><button type="button" id="peakJump" title="Seek to the strongest passage"></button></dd>
+          </div>
         </dl>
       </div>
+      <section id="abPanel" class="panel" aria-label="Energy calibration" hidden>
+        <div class="row abHead">
+          <strong id="abPhase"></strong>
+          <span id="abStatus" role="status"></span>
+          <span class="spacer"></span>
+          <button id="abLoad">Load review</button>
+          <input id="abFile" type="file" accept=".json" hidden>
+          <button id="abSave">Save review</button>
+        </div>
+        <div id="abBlind">
+          <p>Rate musical drive at a consistent perceived volume. Choose a quiet, typical and peak passage. Use separate marks for steps and ramps.</p>
+          <div class="row">
+            <label>Track rating <input id="abGlobal" type="number" min="1" max="10" placeholder="1–10"></label>
+            <label>Level adjustment <input id="abNote" type="text" maxlength="500" placeholder="None or describe"></label>
+            <label class="check"><input id="abComplete" type="checkbox"> All rated passages fully marked</label>
+          </div>
+          <div class="row">
+            <label>Start (s) <input id="abStart" type="number" min="0" step="any"></label>
+            <button id="abIn" title="Use the current position as the start">Set in</button>
+            <label>End (s) <input id="abEnd" type="number" min="0" step="any"></label>
+            <button id="abOut" title="Use the current position as the end">Set out</button>
+            <label>Rating <input id="abRating" type="number" min="1" max="10" placeholder="1–10"></label>
+            <button id="abAdd">＋ Add passage</button>
+          </div>
+          <div class="row">
+            <button id="abPlan">Load plan</button>
+            <input id="abPlanFile" type="file" accept=".json" hidden>
+            <strong id="abPlanStatus" hidden>Frozen plan</strong>
+            <div class="row" id="abConfig">
+              <label>Target LUFS <input id="abTarget" type="number" step="any" value="-14"></label>
+              <label>Compensation <select id="abFraction">
+                <option value="0">0%</option><option value="0.25">25%</option>
+                <option value="0.3" selected>30%</option><option value="0.35">35%</option>
+              </select></label>
+              <span>+10%</span>
+              <label class="check"><input id="abOnset" type="checkbox"> Rhythm</label>
+              <label class="check"><input id="abKick" type="checkbox"> Kick</label>
+              <label class="check"><input id="abBass" type="checkbox"> Bass</label>
+            </div>
+            <div class="spacer"></div>
+            <button id="abLock" class="primary">Lock ratings &amp; compare</button>
+          </div>
+        </div>
+        <div id="abPreview" hidden>
+          <div class="row">
+            <button id="abA" aria-pressed="false">Preview A</button>
+            <button id="abB" aria-pressed="false">Preview B</button>
+            <label>Intensity <select id="abIntensity"></select></label>
+            <label>Light timing <select id="abTiming"></select></label>
+            <button id="abReveal" class="primary">Reveal</button>
+            <span class="spacer"></span>
+            <button id="abRevise">Revise ratings</button>
+          </div>
+          <p id="abGuide">Press A or B to switch the preview. Audio stays unchanged. Which energy and lighting match the music better?</p>
+          <div id="abResults" hidden>
+            <div id="abLevels"></div>
+            <p id="abSummary"></p>
+            <details>
+              <summary>Lighting and timing details</summary>
+              <div id="abDetails"></div>
+            </details>
+          </div>
+        </div>
+        <div class="row" id="abPassages" aria-label="Passage loops"></div>
+        <p id="abMessage" role="alert"></p>
+      </section>
       <section class="panel player" aria-label="Audio player">
         <div class="row plotbar">
           <select id="display" aria-label="Energy display">
-            <option value="lighting" selected>Lighting levels</option>
-            <option value="analysis">Detailed analysis</option>
+            <option value="analysis" selected>Detailed analysis</option>
+            <option value="lighting">Lighting levels</option>
           </select>
+          <button id="abToggle" aria-expanded="false" aria-controls="abPanel">A/B review</button>
           <label class="check"><input type="checkbox" id="blind"> Blind listening</label>
           <label class="check"><input type="checkbox" checked id="visible"> Detected changes</label>
           <span class="legend">My marks</span>
+          <label class="check"><input type="checkbox" id="lights" aria-controls="stagePanel"> Light preview</label>
           <div class="spacer"></div>
           <button id="zoomOut" aria-label="Zoom out">−</button><output id="zoom">1×</output>
           <button id="zoomIn" aria-label="Zoom in">+</button>
@@ -73,6 +152,41 @@
           <span class="spacer"></span><span id="forecast"></span>
         </div>
       </section>
+      <section id="stagePanel" class="panel scene" aria-label="Virtual lighting stage" hidden>
+        <div class="row stageTitle">
+          <strong>Virtual stage</strong>
+          <span id="stageStatus"></span>
+        </div>
+        <canvas id="stage" width="1100" height="300" role="img"
+          aria-label="Lighting at the current position" aria-describedby="stageStatus"></canvas>
+        <fieldset id="fixtures" class="row">
+          <legend>Fixture groups</legend>
+          <label class="check">
+            <input type="checkbox" name="pars" checked aria-describedby="parsLevel"> PARs
+            <span class="fixtureLevel idle" aria-hidden="true" id="parsLevel" title="Wash spread"><span>Wash spread </span><b>0%</b></span>
+          </label>
+          <label class="check">
+            <input type="checkbox" name="bars" checked aria-describedby="barsLevel"> LED bars
+            <span class="fixtureLevel idle" aria-hidden="true" id="barsLevel" title="Rhythmic activity"><span>Rhythmic activity </span><b>0%</b></span>
+          </label>
+          <label class="check">
+            <input type="checkbox" name="heads" checked aria-describedby="headsLevel"> Moving heads
+            <span class="fixtureLevel idle" aria-hidden="true" id="headsLevel" title="Motion intensity"><span>Motion intensity </span><b>0%</b></span>
+          </label>
+          <label class="check">
+            <input type="checkbox" name="strobes" checked aria-describedby="strobesLevel"> Strobes · steady accents
+            <span class="fixtureLevel idle" aria-hidden="true" id="strobesLevel" title="Accent strength and direction"><span>Accent strength and direction </span><b>0%</b></span>
+          </label>
+          <label class="check">Mirror-ball spots
+            <select name="mirror" aria-describedby="mirrorLevel">
+              <option value="auto">Auto</option>
+              <option value="1">On</option>
+              <option value="0">Off</option>
+            </select>
+            <span class="fixtureLevel idle" aria-hidden="true" id="mirrorLevel" title="Spot intensity"><span>Spot intensity </span><b>0%</b></span>
+          </label>
+        </fieldset>
+      </section>
       <div class="lower">
         <section class="panel events">
           <div class="row tabs">
@@ -94,21 +208,54 @@
           <section class="panel settings">
             <h2>Detection</h2>
             <form id="tune">
-              <label>Fixed BPM (30–300)<input type="number" step="any" min="30" max="300" placeholder="Auto" id="fixedBpm" name="bpm"></label>
-              <label>Minimum change<input type="number" step="0.1" min="0.1" max="9" value="1" name="min_change" required></label>
-              <label>Minimum beats<input type="number" step="0.5" min="0.5" value="2" name="min_beats" required></label>
-              <label>Persistent after (beats)<input type="number" step="0.5" min="0.5" value="8" name="persistent_beats" required></label>
-              <label>Lighting hysteresis<input type="number" step="0.01" min="0" max="0.49" value="0.2" name="hysteresis" required></label>
+              <div class="setting">
+                <div class="setting-name">
+                  <label for="fixedBpm">Fixed BPM (30–300)</label>
+                  <button type="button" class="help-toggle" aria-label="Help for Fixed BPM (30–300)" aria-describedby="help-bpm" aria-expanded="false">i</button>
+                </div>
+                <input type="number" step="any" min="30" max="300" placeholder="Auto" id="fixedBpm" name="bpm" aria-describedby="help-bpm">
+                <span class="setting-tip" id="help-bpm" role="tooltip" hidden>Lower BPM makes each beat longer, so beat-based limits cover more seconds. Higher BPM makes each beat shorter. Leave blank for automatic tempo detection.</span>
+              </div>
+              <div class="setting">
+                <div class="setting-name">
+                  <label for="min_change">Minimum change</label>
+                  <button type="button" class="help-toggle" aria-label="Help for Minimum change" aria-describedby="help-min_change" aria-expanded="false">i</button>
+                </div>
+                <input id="min_change" type="number" step="0.1" min="0.1" max="9" value="1" name="min_change" required aria-describedby="help-min_change">
+                <span class="setting-tip" id="help-min_change" role="tooltip" hidden>Lower values include smaller energy changes. Higher values keep only larger rises and falls. The energy curve stays the same.</span>
+              </div>
+              <div class="setting">
+                <div class="setting-name">
+                  <label for="min_beats">Minimum beats</label>
+                  <button type="button" class="help-toggle" aria-label="Help for Minimum beats" aria-describedby="help-min_beats" aria-expanded="false">i</button>
+                </div>
+                <input id="min_beats" type="number" step="0.5" min="0.5" value="2" name="min_beats" required aria-describedby="help-min_beats">
+                <span class="setting-tip" id="help-min_beats" role="tooltip" hidden>Lower values let brief breaks and bursts count as changes. Higher values require the new energy to last longer. At 120 BPM, 2 beats last 1 second.</span>
+              </div>
+              <div class="setting">
+                <div class="setting-name">
+                  <label for="persistent_beats">Persistent after (beats)</label>
+                  <button type="button" class="help-toggle" aria-label="Help for Persistent after (beats)" aria-describedby="help-persistent_beats" aria-expanded="false">i</button>
+                </div>
+                <input id="persistent_beats" type="number" step="0.5" min="0.5" value="8" name="persistent_beats" required aria-describedby="help-persistent_beats">
+                <span class="setting-tip" id="help-persistent_beats" role="tooltip" hidden>Lower values label more changes as persistent. Higher values reserve that label for longer changes. This only changes the label. Use at least the Minimum beats value.</span>
+              </div>
+              <div class="setting" id="lightingSettings" hidden>
+                <div class="setting-name">
+                  <label for="hysteresis">Lighting hysteresis</label>
+                  <button type="button" class="help-toggle" aria-label="Help for Lighting hysteresis" aria-describedby="help-hysteresis" aria-expanded="false">i</button>
+                </div>
+                <input id="hysteresis" type="number" step="0.01" min="0" max="0.49" value="0.2" name="hysteresis" disabled required aria-describedby="help-hysteresis">
+                <span class="setting-tip" id="help-hysteresis" role="tooltip" hidden>Lower values let lights switch closer to each level boundary. Higher values reduce flicker, but a switch can happen later or disappear. The detailed energy curve stays the same.</span>
+              </div>
               <p id="analysisTime"></p>
-              <div class="row"><button id="run" class="primary" type="submit">Reanalyze</button>
-              <button type="button" id="export">Save analysis</button></div>
+              <button id="run" class="primary" type="submit">Reanalyze</button>
+              <div class="row exports">
+                <button type="button" id="exportSummary">Save summary</button>
+                <button type="button" id="export">Save analysis</button>
+              </div>
+              <button type="button" id="exportLights" hidden>Save lighting</button>
             </form>
-          </section>
-          <section class="panel scene">
-            <div class="row"><label class="check"><input type="checkbox" id="lights"> Light preview</label>
-              <div class="spacer"></div><button id="exportLights">Save lighting</button>
-            </div>
-            <canvas id="stage" width="600" height="170" hidden></canvas>
           </section>
         </aside>
       </div>

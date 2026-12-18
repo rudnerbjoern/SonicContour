@@ -1,5 +1,8 @@
 # Roadmap
 
+The primary goal is offline BPM, key and energy analysis for individual
+songs and music libraries. Playback and lighting integrations remain optional.
+
 See the [changelog](CHANGELOG.md) for changes by version and the
 [latest GitHub release](https://github.com/rudnerbjoern/SonicContour/releases/latest)
 for published packages. Planned milestones depend on validation and review.
@@ -8,10 +11,17 @@ for published packages. Planned milestones depend on validation and review.
 | --- | --- | --- |
 | 0.1.0 | Released | Analyze MP3s offline on Windows and Linux. Save tempo, key and intensity changes as JSON and query them by playback position. |
 | 0.2.0 | Implemented | [Faster analysis](#faster-analysis), reusable features, batch processing, optional caching and release automation. |
-| 0.3.0 | Planned | Evaluate [loudness compensation](#loudness-compensation) and calibrate energy ratings against listener judgments. |
+| 0.3.0 | In progress | Add a [sorting score](#loudness-compensation) and [peak passage](#peak-energy), then validate them with listeners. |
 | 0.4.0 | Planned | Review [tempo and key estimates](#tempo-and-key-estimates) and calibrate confidence reporting. |
 | 0.5.0 | Planned | Reduce [uncached analysis time](#uncached-analysis-time) for a four-minute track to under 500 ms. |
 | 1.0.0 | Planned | Define compatibility guarantees for the Python API, CLI and JSON format. Evaluate distribution through PyPI. |
+
+## Music library and individual tracks
+
+- [x] Offer the same [compact catalog entry](docs/json.md#track-summary)
+  in Python, the CLI, batch output and the listening room.
+- [x] Open the listening room in detailed analysis and load lighting
+  controls on demand.
 
 ## Faster analysis
 
@@ -29,21 +39,31 @@ updates in a temporary checkout before opening a release pull request.
 
 ## Loudness compensation
 
-Evaluate whether partial loudness compensation improves perceived energy
-ratings across recordings while preserving the timing of lighting changes.
+Use `energy.normalized_level` to sort recordings by intensity. The original
+`energy.global_level`, local energy curve and lighting stages stay available
+on their existing scale. See [how the score works](docs/algorithms.md#sorting-by-energy).
 
-- [ ] Compare the current analysis with 25%, 30% and 35% compensation. Apply
-  that fraction of the gain in dB needed to reach a common LUFS target.
-  Choose the target on calibration tracks and keep it fixed for evaluation.
-- [ ] Test stronger weighting of rhythmic density, kick attacks and bass
-  presence separately and in combination with compensation. Recalibrate
-  the upper end of the 1–10 scale against listener ratings.
-- [ ] Keep the existing transition detector on the original signal. Compare
-  global ratings, energy curves, time spent at lighting levels 9 and 10
-  and the timing of lighting changes against the current defaults.
-- [ ] Compare the settings on held-out tracks in the [listening room](docs/listening.md).
-  Adopt new defaults only if listener agreement improves without degrading
-  transition timing or increasing missed and extra changes.
+- [x] Compare 0%, 25%, 30% and 35% compensation with a fixed reference.
+  Test stronger rhythm, kick and bass weights individually and together.
+- [x] Add a separate sorting score with 35% compensation and the original
+  rhythm weights. Expose both scores in Python, JSON and the listening room.
+- [x] Check that the local curve, transition timing, held lighting stages
+  and time at levels 9 and 10 match the original analysis at the same input level.
+- [ ] Use [blind reviews](docs/calibration.md) on fresh recordings to compare
+  both scores with listeners' judgments of whole-track intensity. Include quiet
+  masters where the sorting score can exceed the local peak.
+- [ ] Evaluate whether the reference works across different music collections.
+  Keep any changes to the local curve and upper scale subject to a separate
+  listening review.
+
+## Peak energy
+
+- [x] Compare 5, 10, 15, 20 and 30 second windows. Report the strongest
+  [15-second passage](docs/algorithms.md#peak-energy) and its source times.
+- [x] Keep the result independent of overview spacing, lighting thresholds
+  and the sorting score. Add a direct jump in the listening room.
+- [ ] Check whether listeners identify the same peak passages across styles,
+  including short drops, long builds and recordings with several climaxes.
 
 ## Tempo and key estimates
 
@@ -63,6 +83,22 @@ This is an engineering target and will vary with the hardware.
 
 Compare detailed and lighting results, including transition timestamps, against
 the baseline. Track peak memory alongside runtime on Windows and Linux.
+
+## Optional MP3 tag writing
+
+- [ ] Let users write selected analysis results, such as BPM, key and overall
+  energy level, to ID3 tags in the original MP3 files. Keep analysis read-only
+  by default.
+- [ ] Preview proposed changes and let users choose which existing values to
+  replace. Preserve the audio, artwork and unrelated tags.
+
+## Optional lighting plan
+
+- [x] Preview the [multi-fixture lighting plan](docs/integrations/lighting-plan-v1.md)
+  on the [virtual stage](docs/listening.md#virtual-stage) with independent
+  group controls and repeatable playback, seeks and loops.
+- [ ] Evaluate it with the [lighting presets](docs/integrations/lighting-presets-v1.md)
+  on drops, gradual builds and quieter phrases before considering a separate export.
 
 ## Live integration
 

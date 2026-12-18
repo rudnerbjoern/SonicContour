@@ -1,6 +1,9 @@
 # Architecture
 
-SonicContour works in two stages. The offline stage measures an MP3 and returns a self-contained `Track`. The playback stage queries that object or loads it from JSON, even on a machine without the original audio.
+SonicContour analyzes MP3s offline for tempo, key and energy. Each recording
+produces a self-contained `Track`. A music library can use `track.summary()`
+to extract catalog fields. Playback queries and lighting controls are optional
+uses of that same analysis.
 
 ## Offline analysis
 
@@ -18,14 +21,23 @@ flowchart TD
     tonal -->|Pitch classes| energy
     tonal -->|Pitch classes and bass| key["Key"]
 
+    info -->|Integrated LUFS| sorting["Normalized track energy"]
+    energy -->|Long-window terms| sorting
+    sorting --> track
     info --> track(["Track"])
     rhythm -->|Onsets| ramps["Tempo ramps"]
     tempo -->|Candidate sections| ramps
     ramps --> track
     energy -->|Calibrated levels| trends["Long energy trends"]
+    energy -->|Calibrated levels| peak["Strongest 15-second passage"]
+    peak --> track
     trends --> track
     energy --> track
     key --> track
+    track --> summary["TrackSummary for a music library"]
+    track --> json["Complete analysis JSON"]
+    track -. optional .-> playback["Playback queries"]
+    track -. optional .-> controls["Lighting controls"]
 ```
 
 All package modules live in [src/soniccontour](../src/soniccontour/).
@@ -41,13 +53,23 @@ All package modules live in [src/soniccontour](../src/soniccontour/).
 | `contours.py` | Track gradual tempo motion and summarize long energy rises and falls |
 | `tonality.py` | Build pitch-class profiles, score keys and track modulations |
 | `energy.py` | Estimate intensity, locate transitions, evaluate persistence and sample the overview |
-| `lighting.py` | Precompute ten integer levels with hysteresis for repeatable position queries |
+| `lighting.py` | Provide the optional lighting API and preserve existing imports |
+| `_lighting.py` | Load control types and compute held integer levels only when requested |
 | `models.py` | Define typed values, serialization, state and preview queries |
 | `cli.py` and `__main__.py` | Expose the same analysis through a console command and Python module |
 
 The numerical stages use NumPy and SciPy. They share features derived from a reduced-rate signal. The integrated loudness and sample levels come from the original decoded channels. The decoder reads the recording into memory, so give long tracks adequate memory and keep this stage off playback threads.
 
 Pydantic models define the public data contract. The wheel includes a [schema](../src/soniccontour/track.schema.json) and a `py.typed` marker. Keep the generated schema consistent with `Track.model_json_schema()`. Package versions and data versions evolve independently. When updating a model, check that the [sample analysis](../tests/fixtures/demo-v1.json) still loads and that the Python API and CLI agree.
+
+## Catalog and optional views
+
+The Python API, CLI and listening room use `Track.summary()` for the
+[same eight fields](json.md#track-summary). Batch mode preserves each path
+and error separately. Cached full results work for all output modes.
+The listening room initially requests only analysis data. Its optional
+lighting and A/B views can request held levels from the current snapshot.
+The server verifies the digest and settings before reusing a recording.
 
 ## Playback
 
