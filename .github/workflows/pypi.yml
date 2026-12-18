@@ -1,0 +1,36 @@
+name: Publish to PyPI
+
+on:
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency: pypi
+
+jobs:
+  publish:
+    if: github.repository == 'rudnerbjoern/SonicContour' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment: pypi
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      # Review the tag and both digests together before each new PyPI release.
+      - name: Fetch and verify the published GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          mkdir dist
+          cd dist
+          gh release download v0.3.0 --repo "$GITHUB_REPOSITORY" \
+            --pattern soniccontour-0.3.0-py3-none-any.whl \
+            --pattern soniccontour-0.3.0.tar.gz
+          sha256sum --check --strict <<'CHECKSUMS'
+          8550c0ca91c74bb846bcdc97d791f7bb917bb64aa7473e20804cb82d937608ca  soniccontour-0.3.0-py3-none-any.whl
+          d2d1c8b49e625bca3585b49f24ebf3e4253c2095b411344ca952c02031e0305d  soniccontour-0.3.0.tar.gz
+          CHECKSUMS
+      - name: Publish with PyPI Trusted Publishing
+        uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086 # v1.14.3
