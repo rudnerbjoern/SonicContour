@@ -1,10 +1,25 @@
 # SPDX-License-Identifier: GPL-3.0-only
 """Offline music analysis and playback queries."""
 
+from typing import TYPE_CHECKING
+
 from .analyzer import PreparedTrack, analyze, prepare
 from .batch import BatchResult, analyze_batch
-from .lighting import LightingChange, LightingState, LightingTrack, LightingTrend, lighting
-from .models import Change, EnergyTrend, Settings, State, TempoPoint, TempoRamp, Track
+from .lighting import lighting
+from .models import Change, EnergyTrend, Settings, State, TempoPoint, TempoRamp, Track, TrackSummary
+
+if TYPE_CHECKING:
+    from .lighting import LightingChange, LightingState, LightingTrack, LightingTrend
+
+
+def __getattr__(name: str) -> object:
+    """Resolve the legacy lighting type exports only on demand."""
+    if name in {"LightingChange", "LightingState", "LightingTrack", "LightingTrend"}:
+        from . import _lighting
+
+        return getattr(_lighting, name)
+    raise AttributeError(name)
+
 
 __all__ = [
     "BatchResult",
@@ -17,6 +32,7 @@ __all__ = [
     "Settings",
     "State",
     "Track",
+    "TrackSummary",
     "PreparedTrack",
     "prepare",
     "analyze",

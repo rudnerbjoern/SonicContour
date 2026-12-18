@@ -309,6 +309,23 @@ def _current[T: (TempoSection, KeySection)](sections: tuple[T, ...], t: float) -
     return sections[max(0, index - 1)]
 
 
+class TrackSummary(Model):
+    """Compact catalog entry with main BPM, key, energy, duration and loudness.
+
+    Energy values use the original 1–10 scale. Duration is in seconds and
+    integrated loudness in LUFS. Missing estimates are represented by None.
+    """
+
+    bpm: float | None
+    key: str | None
+    camelot: str | None
+    energy: Level
+    normalized_energy: Level | None
+    peak_energy: Level | None
+    duration_s: Seconds
+    lufs: float | None
+
+
 class Track(Model):
     """Self-contained, immutable analysis in source seconds.
 
@@ -346,6 +363,31 @@ class Track(Model):
         if not start < end <= self.file.duration_s:
             raise ValueError("Peak passage must be within the recording.")
         return self
+
+    def summary(self) -> TrackSummary:
+        """Read the catalog fields without reopening the audio file.
+
+        Returns
+        -------
+        TrackSummary
+            Main BPM (average if absent), musical and Camelot keys, energy
+            scores from 1 to 10, duration in seconds and loudness in LUFS.
+
+        Examples
+        --------
+        >>> entry = track.summary()
+        >>> print(entry.bpm, entry.key, entry.energy)
+        """
+        return TrackSummary(
+            bpm=self.bpm.main if self.bpm.main is not None else self.bpm.average,
+            key=self.key.name,
+            camelot=self.key.camelot,
+            energy=self.energy.global_level,
+            normalized_energy=self.energy.normalized_level,
+            peak_energy=self.energy.peak_level,
+            duration_s=self.file.duration_s,
+            lufs=self.file.integrated_lufs,
+        )
 
     def to_json(self, *, indent: int | None = None) -> str:
         """Serialize this analysis.

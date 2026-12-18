@@ -11,7 +11,7 @@ import pytest
 import soundfile as sf
 
 from examples.generate_demo import SAMPLE_RATE, bass_break
-from soniccontour import Track, analyze
+from soniccontour import Track, TrackSummary, analyze
 from soniccontour.cli import main
 
 
@@ -19,6 +19,58 @@ def _cli(*args: str | Path) -> subprocess.CompletedProcess[bytes]:
     return subprocess.run(
         [sys.executable, "-B", "-m", "soniccontour", *args], capture_output=True, check=False
     )
+
+
+def test_summary_exports(tmp_path: Path) -> None:
+    path = tmp_path / "One song.mp3"
+    sf.write(path, bass_break(), SAMPLE_RATE)
+    track = analyze(path)
+    expected = {
+        "bpm": track.bpm.main,
+        "key": track.key.name,
+        "camelot": track.key.camelot,
+        "energy": track.energy.global_level,
+        "normalized_energy": track.energy.normalized_level,
+        "peak_energy": track.energy.peak_level,
+        "duration_s": track.file.duration_s,
+        "lufs": track.file.integrated_lufs,
+    }
+    assert track.summary().model_dump() == expected
+    assert json.loads(_cli("--schema", "--summary").stdout) == TrackSummary.model_json_schema()
+    output = tmp_path / "summary.json"
+    assert _cli(path, "--summary", "-o", output).returncode == 0
+    assert json.loads(output.read_bytes()) == expected
+
+    missing = tmp_path / "missing.mp3"
+    batch = _cli("--summary", "--batch", missing, path, "--workers", "1")
+    assert batch.returncode == 1
+    bad, good = json.loads(batch.stdout)
+    assert bad["track"] is None and bad["error"]
+    assert good == {"path": str(path), "track": expected, "error": None}
+
+
+def test_summary_from_saved_track() -> None:
+    data = json.loads((Path(__file__).parent / "fixtures" / "demo-v1.json").read_bytes())
+    data["bpm"]["main"] = 150
+    assert Track.model_validate(data).summary().bpm == 150
+    del data["bpm"]["main"]
+    summary = Track.model_validate(data).summary()
+    assert summary.bpm == data["bpm"]["average"]
+    assert summary.normalized_energy is None and summary.peak_energy is None
+
+
+def test_analysis_imports() -> None:
+    """Check optional model loading in a clean Python interpreter."""
+    code = """
+import sys
+import soniccontour as sc
+import soniccontour.cli
+assert "soniccontour._lighting" not in sys.modules
+from soniccontour.lighting import LightingTrack, lighting
+assert LightingTrack is sc.LightingTrack
+assert lighting is sc.lighting and callable(sc.lighting)
+"""
+    subprocess.run([sys.executable, "-B", "-c", code], check=True)
 
 
 def test_cli_and_invalid_input(tmp_path: Path) -> None:
@@ -99,7 +151,16 @@ def test_cli_schema_and_analysis(
     assert target.read_bytes() == before
 
 
-@pytest.mark.parametrize("args", [[], ["--schema", "sound.mp3"], ["--schema", "-o", "invalid.wav"]])
+@pytest.mark.parametrize(
+    "args",
+    [
+        [],
+        ["--schema", "sound.mp3"],
+        ["--schema", "-o", "invalid.wav"],
+        ["--schema", "--lighting", "--summary"],
+        ["song.mp3", "--summary", "--hysteresis", "0.2"],
+    ],
+)
 def test_cli_usage_errors(
     args: list[str], monkeypatch: pytest.MonkeyPatch, capsysbinary: pytest.CaptureFixture[bytes]
 ) -> None:

@@ -1,6 +1,9 @@
 # Python API
 
-SonicContour exports `analyze`, `Settings`, `Track`, `State`, `Change` and the [lighting controls](#lighting-controls) from the package root. The [JSON reference](json.md) covers every result field. Run examples with the package installed in the active environment.
+Use `analyze` for one MP3 and `analyze_batch` for a collection. Each successful
+analysis gives you a `Track`. Call `track.summary()` to extract a typed
+`TrackSummary` for a music catalog. See the [JSON reference](json.md)
+for fields and units. Run examples with the package installed.
 
 ## Analyze one MP3
 
@@ -12,7 +15,8 @@ settings = Settings(interval_s=1.0, min_change=1.0)
 track: Track = analyze(Path("song.mp3"), **settings.model_dump())
 
 print(track.bpm.average, track.key.name, track.key.camelot)
-print(track.energy.global_level, track.energy.minimum, track.energy.maximum)
+print(track.energy.global_level, track.energy.normalized_level)
+print(track.energy.minimum, track.energy.maximum)
 for event in track.energy.changes:
     print(event.start_s, event.kind, event.delta, event.persistent)
 
@@ -23,6 +27,27 @@ with Path("analysis.json").open("x", encoding="utf-8") as output:
 `analyze(path, *, interval_s=1.0, min_change=1.0, min_beats=2.0, persistent_beats=8.0, tempo_percent=5.0, tempo_seconds=8.0, bpm=None, bpm_range=None, cache_dir=None) -> Track` accepts a string or a path-like object yielding a string. All other arguments are keyword-only. You can pass them directly or unpack a validated `Settings` object as above. See the [settings table](cli.md#settings) for ranges and units.
 
 The analysis reads a local MP3, leaves it unchanged and returns an immutable result. Invalid settings, invalid paths and unreadable audio can raise `ValueError`. Saving JSON is a separate operation. Opening a file in exclusive creation mode (`"x"`) protects existing output and raises `FileExistsError` on a name collision.
+
+## Build a music library
+
+```python
+from pathlib import Path
+from soniccontour import analyze_batch
+
+paths = sorted(p for p in Path("Music").rglob("*") if p.suffix.lower() == ".mp3" and p.is_file())
+for item in analyze_batch(paths, cache_dir=".music-cache"):
+    if item.track is None:
+        print(item.path, item.error)
+        continue
+    entry = item.track.summary()
+    print(item.path, entry.bpm, entry.key, entry.energy, entry.normalized_energy)
+```
+
+Use `entry.model_dump()` to pass the fields to a database adapter.
+Keep `item.path` as the source identifier. For previously analyzed files,
+`Track.from_json(payload).summary()` reads the same fields without audio.
+Older results can lack normalized or peak energy. Those fields remain
+`None` until you analyze the recording again.
 
 ## Repeated analysis
 
@@ -128,6 +153,43 @@ for trend in track.energy.trends:
 This query returns individual changes. Long trends are available separately in `track.energy.trends`. Events qualify by **start time** in the half-open interval `(time_s, time_s + lookahead_s]`. An event starting exactly now belongs to the current state. A ramp already in progress will therefore be absent from the preview. A zero-length window returns an empty tuple.
 
 For continuous playback, the events crossed between `previous` and `current` come from `track.upcoming_changes(previous, current - previous)`. Check for seeks and loops before interpreting that interval as played audio. The [OSC guide](integrations/djay-osc.md) demonstrates this distinction.
+
+## Find the strongest passage
+
+New analyses include the highest sustained energy and its time range.
+The [peak window](algorithms.md#peak-energy) covers up to 15 seconds.
+Earlier analyses can omit these fields. Reanalyze the source to populate them.
+
+```python
+energy = track.energy
+if energy.peak_level is not None:
+    print(energy.peak_level, energy.peak_start_s, energy.peak_end_s)
+```
+
+## Sort recordings by energy
+
+Use `track.energy.normalized_level` to compare tracks with different mastering
+levels. It uses [partial loudness compensation](algorithms.md#sorting-by-energy).
+A saved analysis that predates this field returns `None`. Reanalyze the
+recording for a consistent comparison, or fall back to the original score.
+
+```python
+from pathlib import Path
+
+from soniccontour import Track
+
+
+def sorting_level(track: Track) -> float:
+    score = track.energy.normalized_level
+    return track.energy.global_level if score is None else score
+
+
+tracks = [Track.from_json(path.read_bytes()) for path in Path("analyses").glob("*.json")]
+ordered = sorted(tracks, key=sorting_level, reverse=True)
+```
+
+`track.energy.global_level` and `lighting(track)` retain the original scale.
+Use `track.at(position_s)` or the lighting timeline for playback.
 
 ## Serialization
 

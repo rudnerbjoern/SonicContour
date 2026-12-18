@@ -2,6 +2,21 @@
 
 The console command and `python -m soniccontour` expose the same interface on Windows and Linux.
 
+## Summarize songs for a music library
+
+```sh
+soniccontour "song.mp3" --summary
+soniccontour --summary --batch "first.mp3" "second.mp3" -o library.json
+soniccontour --summary --schema
+```
+
+Use `--summary` for [eight catalog fields](json.md#track-summary) per song.
+Batch output retains `path`, `track` and `error` for each input. A failed
+analysis leaves `track` null. The schema describes one successful summary.
+The flag selects a smaller output from the same analysis and cache.
+Omit it to keep all changes and time positions. Choose only one of
+`--summary` and `--lighting`.
+
 ## Try a complete analysis
 
 From the repository root, synchronize the project environment and create a 22-second synthetic recording. Choose fresh paths if the example files already exist.
@@ -65,8 +80,8 @@ soniccontour --lighting --schema
 `--lighting` selects the [integer lighting format](json.md#lighting-format).
 The optional `--hysteresis` margin is measured in energy levels, from 0 inclusive
 to 0.5 exclusive. It defaults to 0.2 and applies only to lighting exports of an
-MP3. Omit `--lighting` to keep the standard analysis. Both playback examples
-accept either JSON format.
+MP3. Playback examples accept complete analyses and lighting timelines.
+Use summaries for catalogs only.
 
 ## Settings
 
