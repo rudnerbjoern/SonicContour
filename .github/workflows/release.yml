@@ -8,32 +8,29 @@ on:
         type: choice
         options: [testpypi, pypi, full-release]
         required: true
-  pull_request:
+  # Protected publishing environments require a branch deployment from main.
+  push:
     branches: [main]
-    types: [closed]
+    paths: [pyproject.toml]
 
 permissions:
   contents: read
   actions: read
 
 concurrency:
-  group: release-${{ github.event.pull_request.merge_commit_sha || github.sha }}
+  group: release-${{ github.sha }}
   cancel-in-progress: false
 
 env:
-  RELEASE_SHA: ${{ github.event.pull_request.merge_commit_sha || github.sha }}
+  RELEASE_SHA: ${{ github.sha }}
   GH_REPO: ${{ github.repository }}
 
 jobs:
   prepare:
     name: Validate release and find tested packages
     if: >-
-      (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' &&
-      inputs.index == 'full-release') ||
-      (github.event_name == 'pull_request' && github.event.pull_request.merged == true &&
-      github.event.pull_request.base.ref == 'main' &&
-      github.event.pull_request.head.repo.full_name == github.repository &&
-      startsWith(github.event.pull_request.head.ref, 'release/'))
+      github.ref == 'refs/heads/main' &&
+      (github.event_name == 'push' || inputs.index == 'full-release')
     runs-on: ubuntu-latest
     timeout-minutes: 20
     permissions:
@@ -60,6 +57,7 @@ jobs:
   publish:
     name: Publish verified packages on GitHub
     needs: prepare
+    if: needs.prepare.outputs.tag != '' && needs.prepare.outputs.run_id != ''
     outputs:
       digest: ${{ steps.manifest.outputs.digest }}
     runs-on: ubuntu-latest

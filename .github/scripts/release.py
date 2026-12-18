@@ -33,9 +33,23 @@ def _version(branch: str | None = None) -> str:
     return version
 
 
-def _verify_pr() -> None:
-    event = json.loads(Path(os.environ["GITHUB_EVENT_PATH"]).read_bytes())
-    pr = event["pull_request"]
+def _release_branch(sha: str) -> str | None:
+    """Identify the merged release PR by its exact commit on main."""
+    pulls = json.loads(_gh("api", _api(f"commits/{sha}/pulls")))
+    matches = [
+        pr
+        for pr in pulls
+        if pr["merged_at"]
+        and pr["merge_commit_sha"] == sha
+        and pr["base"]["ref"] == "main"
+        and (pr["head"]["repo"] or {}).get("full_name") == os.environ["GH_REPO"]
+        and pr["head"]["ref"].startswith("release/")
+    ]
+    if not matches:
+        return None
+    if len(matches) != 1:
+        raise SystemExit("Ambiguous release PR for the main commit.")
+    pr = matches[0]
     state = json.loads(
         _gh(
             "pr",
@@ -48,7 +62,7 @@ def _verify_pr() -> None:
         )
     )
     if state["state"] != "MERGED" or state["headRefOid"] != pr["head"]["sha"]:
-        raise SystemExit("PR state or head commit does not match the merge event.")
+        raise SystemExit("PR state or head commit does not match the merged PR.")
     results = [
         check.get("conclusion")
         for check in state["statusCheckRollup"]
@@ -58,10 +72,11 @@ def _verify_pr() -> None:
     ]
     if not results or any(result != "SUCCESS" for result in results):
         raise SystemExit("The merged PR needs a successful Check SonicContour / PR checks result.")
+    return pr["head"]["ref"]
 
 
 def _main_run(sha: str, manual: bool) -> int:
-    # The PR close event can arrive before GitHub starts the corresponding push run.
+    # The release workflow can start before the checks for the same push.
     # A manual Checks run on main also allows refreshing expired CI artifacts.
     allowed = {"push", "workflow_dispatch"} if manual else {"push"}
     path = _api(f"actions/workflows/checks.yml/runs?branch=main&head_sha={sha}&per_page=100")
@@ -99,11 +114,15 @@ def _verify_tag(tag: str, sha: str, *, required: bool = False) -> None:
 
 def prepare(sha: str) -> None:
     """Require the selected commit, matching version and successful CI before publishing."""
-    manual = os.environ["GITHUB_EVENT_NAME"] == "workflow_dispatch"
-    branch = None if manual else os.environ["GITHUB_HEAD_REF"]
+    event = os.environ["GITHUB_EVENT_NAME"]
+    if os.environ["GITHUB_REF"] != "refs/heads/main" or event not in {"push", "workflow_dispatch"}:
+        raise SystemExit("Releases require a push or manual run on main.")
+    manual = event == "workflow_dispatch"
+    branch = None if manual else _release_branch(sha)
+    if not manual and branch is None:
+        print("No matching release PR for this main commit. Skipping publication.")
+        return
     tag = "v" + _version(branch)
-    if not manual:
-        _verify_pr()
     _verify_tag(tag, sha)
     run_id = _main_run(sha, manual)
     with Path(os.environ["GITHUB_OUTPUT"]).open("a", encoding="utf-8") as output:
