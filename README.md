@@ -151,7 +151,7 @@ in the receiving application.
 
 ## Install in another project
 
-Run `uv build` in this checkout. From a separate Python environment, install the resulting wheel using `python -m pip install path/to/soniccontour-0.2.0-py3-none-any.whl`. The console command and `python -m soniccontour` use the same options. The audio backend needs a libsndfile build with the relevant codecs.
+Run `uv build` in this checkout. From a separate Python environment, install the resulting wheel using `python -m pip install path/to/soniccontour-0.3.0-py3-none-any.whl`. The console command and `python -m soniccontour` use the same options. The audio backend needs a libsndfile build with the relevant codecs.
 
 ## Guides
 
