@@ -118,7 +118,7 @@ the Linux Gitleaks scan. Review the date and notes before merging. The
 merge commit. It publishes the tested wheel and source archive from Linux,
 SHA-256 checksums, installation instructions and grouped PR notes on GitHub.
 
-For a manual release, run **Release** from `main`. This publishes the selected
+For a manual release, run **Release** from `main` with **full-release**. This publishes the selected
 main commit without requiring a release PR. The same commit must pass
 **Check SonicContour** on `main`. If the artifact expired, run **Check
 SonicContour** manually on that commit before retrying. Check that the branch
@@ -126,8 +126,10 @@ has not advanced before using a new manual run.
 
 A retry can complete a matching draft. A conflicting tag, a mismatched draft
 or different uploaded bytes stop publication. Inspect the failed run before
-retrying. Published assets are never overwritten. This workflow does not
-publish to PyPI.
+retrying. Published assets are never overwritten.
+
+After GitHub publication, the same workflow sends the verified wheel and
+source archive to TestPyPI and then PyPI.
 
 ## Behavior changes
 

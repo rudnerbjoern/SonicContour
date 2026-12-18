@@ -2,6 +2,12 @@ name: Release
 
 on:
   workflow_dispatch:
+    inputs:
+      index:
+        description: Run the full release or publish the original v0.3.0 to one index
+        type: choice
+        options: [testpypi, pypi, full-release]
+        required: true
   pull_request:
     branches: [main]
     types: [closed]
@@ -22,7 +28,8 @@ jobs:
   prepare:
     name: Validate release and find tested packages
     if: >-
-      (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main') ||
+      (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' &&
+      inputs.index == 'full-release') ||
       (github.event_name == 'pull_request' && github.event.pull_request.merged == true &&
       github.event.pull_request.base.ref == 'main' &&
       github.event.pull_request.head.repo.full_name == github.repository &&
@@ -53,6 +60,8 @@ jobs:
   publish:
     name: Publish verified packages on GitHub
     needs: prepare
+    outputs:
+      digest: ${{ steps.manifest.outputs.digest }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
@@ -78,3 +87,138 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           RELEASE_TAG: ${{ needs.prepare.outputs.tag }}
         run: python3 -I .github/scripts/release.py publish
+      - name: Pin both tested packages for the index jobs
+        id: manifest
+        working-directory: ${{ runner.temp }}/release-assets
+        run: |
+          digest=$(cat *.whl.sha256 *.tar.gz.sha256 | sha256sum | cut -d ' ' -f 1)
+          echo "digest=$digest" >> "$GITHUB_OUTPUT"
+
+  distributions:
+    name: Verify the latest GitHub release for the selected indexes
+    needs: [prepare, publish]
+    if: >-
+      !cancelled() && github.repository == 'rudnerbjoern/SonicContour' &&
+      github.ref == 'refs/heads/main' &&
+      (needs.publish.result == 'success' ||
+      (github.event_name == 'workflow_dispatch' &&
+      (inputs.index == 'testpypi' || inputs.index == 'pypi')))
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    outputs:
+      artifact: python-distributions-${{ github.run_attempt }}
+      test_count: ${{ steps.stage.outputs.test_count }}
+      prod_count: ${{ steps.stage.outputs.prod_count }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout: .github/scripts
+      - name: Verify original files and select missing uploads
+        id: stage
+        env:
+          GH_TOKEN: ${{ github.token }}
+          MODE: ${{ inputs.index || 'full-release' }}
+          EXPECTED_TAG: ${{ needs.prepare.outputs.tag }}
+          EXPECTED_DIGEST: ${{ needs.publish.outputs.digest }}
+        run: python3 -I .github/scripts/publish_index.py stage
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: python-distributions-${{ github.run_attempt }}
+          path: staging/
+          if-no-files-found: error
+          retention-days: 7
+
+  testpypi:
+    name: Publish to TestPyPI
+    needs: distributions
+    if: >-
+      !cancelled() && needs.distributions.result == 'success' &&
+      needs.distributions.outputs.test_count != '0'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment:
+      name: testpypi
+      url: https://test.pypi.org/project/soniccontour/
+    permissions:
+      id-token: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: ${{ needs.distributions.outputs.artifact }}
+          path: staging
+          digest-mismatch: error
+      - uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086 # v1.14.3
+        with:
+          packages-dir: staging/testpypi/
+          repository-url: https://test.pypi.org/legacy/
+
+  verify-test:
+    name: Verify TestPyPI files
+    needs: [distributions, testpypi]
+    if: >-
+      !cancelled() && needs.distributions.result == 'success' &&
+      (needs.testpypi.result == 'success' || needs.distributions.outputs.test_count == '0')
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout: .github/scripts
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: ${{ needs.distributions.outputs.artifact }}
+          path: staging
+          digest-mismatch: error
+      - name: Match both published digests and confirm latest release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 -I .github/scripts/publish_index.py testpypi
+
+  pypi:
+    name: Publish to PyPI
+    needs: [distributions, verify-test]
+    if: >-
+      !cancelled() && needs.distributions.result == 'success' &&
+      needs.verify-test.result == 'success' && needs.distributions.outputs.prod_count != '0'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment:
+      name: pypi
+      url: https://pypi.org/project/soniccontour/
+    permissions:
+      id-token: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: ${{ needs.distributions.outputs.artifact }}
+          path: staging
+          digest-mismatch: error
+      - uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086 # v1.14.3
+        with:
+          packages-dir: staging/pypi/
+
+  verify-production:
+    name: Verify PyPI files
+    needs: [distributions, verify-test, pypi]
+    if: >-
+      !cancelled() && needs.distributions.result == 'success' &&
+      inputs.index != 'testpypi' && needs.verify-test.result == 'success' &&
+      (needs.pypi.result == 'success' || needs.distributions.outputs.prod_count == '0')
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout: .github/scripts
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: ${{ needs.distributions.outputs.artifact }}
+          path: staging
+          digest-mismatch: error
+      - name: Match both published digests and confirm latest release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 -I .github/scripts/publish_index.py pypi

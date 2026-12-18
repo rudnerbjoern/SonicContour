@@ -14,7 +14,7 @@ for published packages. Planned milestones depend on validation and review.
 | 0.3.0 | [Released](https://github.com/rudnerbjoern/SonicContour/releases/tag/v0.3.0) | [Multi-format analysis and library summaries](#music-library-and-individual-tracks), energy scores, listening room and interactive demo. |
 | 0.4.0 | Planned | Review [tempo and key estimates](#tempo-and-key-estimates), confidence and [energy calibration](#ongoing-listening-validation) on held-out music. |
 | 0.5.0 | Planned | Reduce [uncached analysis time](#uncached-analysis-time) for a four-minute track to under 500 ms. |
-| 1.0.0 | Planned | Define compatibility guarantees for the Python API, CLI and JSON format. Evaluate distribution through PyPI. |
+| 1.0.0 | Planned | Define compatibility guarantees for the Python API, CLI and JSON format. |
 
 ## Music library and individual tracks
 
