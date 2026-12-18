@@ -17,7 +17,7 @@ uv run pytest --cov=soniccontour --cov-report=term-missing --cov-fail-under=90
 uv build
 ```
 
-Use the same commands on Windows and Linux. The coverage denominator includes the full production package. Keep production code clean under strict Pyright. The local stubs in `typings/` describe the untyped APIs used by the analyzer.
+Use the same commands on Windows and Linux. Coverage includes every Python module in `src/soniccontour`, including modules that never run. VS Code also measures branches when you select **Run Tests with Coverage**. Compare line coverage with CI using the pytest command above. Keep production code clean under strict Pyright. The local stubs in `typings/` describe the untyped APIs used by the analyzer.
 
 Run `uv run --locked pytest tests .github/scripts` in a checkout to include the
 release simulations. They use mocked GitHub responses and make no network requests.

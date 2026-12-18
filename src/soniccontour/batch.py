@@ -95,7 +95,7 @@ def analyze_batch(
     Parameters
     ----------
     paths : iterable of str or path-like
-        One path per input MP3, including any duplicates.
+        One path per input recording, including any duplicates.
     settings : Settings or None
         Shared detection settings, with the same defaults as `analyze`.
     workers : int or None

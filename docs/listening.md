@@ -1,9 +1,9 @@
 # Listening room
 
-Open an MP3 to check BPM, key and energy in your browser. The room starts in
+Open an audio file to check BPM, key and energy in your browser. The room starts in
 **Detailed analysis**. Use **Save summary** for the [eight catalog fields](json.md#track-summary)
 or **Save analysis** for the full recording timeline. Both downloads leave
-the MP3 untouched.
+the recording untouched.
 Start in the project root after [setting up the environment](../README.md#try-it-locally).
 
 ```sh
@@ -14,7 +14,10 @@ Keep the terminal open. The command prints a loopback URL and opens the default
 browser. Use `--no-browser` to open the URL yourself or `--port 8765` to choose
 a local port. Stop the server with Ctrl+C. This optional example ships in the
 source archive. It requires a checkout or extracted source and a browser with
-MP3 support.
+audio playback. Choose **Open audio** or drop a mono or stereo MP3, WAV,
+FLAC, AIFF or Ogg Vorbis file. If the browser cannot decode it, the room
+sends the original to the same loopback server again for a temporary
+16-bit PCM WAV preview. Analysis, timing and file identity use the original.
 
 For a [blind comparison of energy estimates](calibration.md), enable **A/B review**
 on the demo before opening a fresh recording. Save those ratings separately from marks.
@@ -22,7 +25,7 @@ on the demo before opening a fresh recording. Save those ratings separately from
 ## Try the demo
 
 The room opens with **Neon Tides**, a 60-second house track at 128 BPM.
-Select **Load demo** to return to it after opening your own MP3. The local
+Select **Load demo** to return to it after opening your own recording. The local
 server synthesizes the track once per session. The arrangement starts with
 an intro, then a chorus at 7.5 s, a build-up at 22.5 s, a drop at 37.5 s
 and an outro at 52.5 s. SonicContour detects energy changes from the audio
@@ -45,7 +48,7 @@ independently of these section times.
 
 ## Virtual stage
 
-Open an MP3 and enable **Light preview**. Pause on a change or drag the
+Open an audio file and enable **Light preview**. Pause on a change or drag the
 playhead back to repeat a passage. The stage always follows the source
 position, even during a passage loop. In A/B review it follows the selected
 preview after you lock your ratings. Blind listening hides the stage.
@@ -143,7 +146,7 @@ analysis** when scoring the detector itself.
 
 ## Review a recording
 
-Enable **Blind listening** before dropping an MP3 or choosing **Open MP3**.
+Enable **Blind listening** before dropping a file or choosing **Open audio**.
 The app hides the estimates, event list, comparison and light preview. It keeps
 the waveform and your annotations visible.
 
@@ -158,7 +161,7 @@ the waveform and your annotations visible.
 
 Use **My marks** to correct times in seconds or remove a mark. **Save marks**
 downloads a separate `.marks.json` file. **Load marks** checks the SHA-256 digest
-of the MP3, so use the same file, including its tags. Save before closing the
+of the recording, so use the same file, including its tags. Save before closing the
 page or switching tracks. The browser does not automatically persist marks.
 
 Turn off blind listening to compare. For each shape, the tool pairs the closest
@@ -193,7 +196,7 @@ listening marks. Keep tuning and evaluation tracks separate.
 ## Local files and timing
 
 Use the server on your own computer. It binds to `127.0.0.1` and accepts one
-analysis at a time. The browser sends the selected MP3 to that local process.
+analysis at a time. The browser sends the selected file to that local process.
 It analyzes a temporary copy and removes it after processing. The source stays
 unchanged. No external service receives the audio. The upload limit is 100 MiB.
 Long recordings also need enough memory for decoded samples. Saved analyses

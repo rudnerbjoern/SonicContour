@@ -4,7 +4,7 @@ A track can keep playing at 120 BPM while the bass disappears for two seconds. S
 
 ## From samples to features
 
-1. Decode the MP3 to floating-point audio with SoundFile. Read bitrate and optional title and artist via Mutagen. Stored key, BPM and energy annotations play no role in the estimates.
+1. Detect the format from the stream and decode mono or stereo samples to floating-point audio with SoundFile. Read bitrate and optional title and artist with SoundFile and Mutagen. Stored key, BPM and energy annotations play no role in the estimates.
 2. Measure RMS across decoded samples and channels and take the largest absolute sample as the peak. Convert positive amplitudes to dBFS using `20 × log10(amplitude)`. Silence has no finite logarithmic level. A decoded sample peak can exceed 0 dBFS. Measure integrated loudness with pyloudnorm for recordings at least 0.4 seconds long and report finite results in LUFS.
 3. Average the channels. If severe phase cancellation leaves less than 2% of the original mean square in the stereo downmix, use the first channel. Resample the analysis signal to 12 kHz.
 4. Calculate short-time spectra in 512-sample Hann windows every 10 ms. Sum power in seven bands. Track positive spectral changes after logarithmic compression. Scale each band using its 97th percentile with a floor, combine the bands and subtract a moving background to emphasize attacks.

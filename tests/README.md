@@ -9,9 +9,10 @@ in temporary directories and use a saved JSON example for playback queries.
 | [test_contours.py](test_contours.py) | Nonlinear tempo schedules, stable and stepped pulses, sustained energy movement and playback after export |
 | [test_signals.py](test_signals.py) | Energy thresholds, bass interruptions, ramps, tempo changes and key modulation |
 | [test_api.py](test_api.py) | Audio measurements, tag handling, input validation and JSON round trips |
+| [test_formats.py](test_formats.py) | Cross-format timing and energy, metadata, PCM depths, stereo caching and unsupported streams |
 | [test_cli.py](test_cli.py) | Full and summary output, batch errors, optional lighting imports, schema export and usage errors |
 | [test_lighting.py](test_lighting.py) | Integer stages, hysteresis thresholds, ramp timing, seeks, OSC and lighting exports |
-| [test_listen.py](test_listen.py) | Local listening server, synthetic MP3 analysis, timeline anchors and invalid requests |
+| [test_listen.py](test_listen.py) | Local listening server, audio analysis, PCM previews, timeline anchors and invalid requests |
 | [test_experiment.py](test_experiment.py) | Loudness offsets, rhythmic weights, saturation and control invariants |
 | [test_calibration_metrics.py](test_calibration_metrics.py) | Timing annotations, passage scores and held lighting stages |
 | [test_study.py](test_study.py) | Blind reviews, split validation, frozen parameters and evaluation rules |

@@ -58,7 +58,7 @@ def _tempo_options(
 class PreparedTrack:
     """Snapshot of measured features for repeated analysis of the same recording.
 
-    Create with `prepare`. The snapshot retains neither the MP3 nor decoded samples.
+    Create with `prepare`. The snapshot retains neither the recording nor decoded samples.
     """
 
     _file: AudioFile
@@ -145,35 +145,35 @@ def prepare_snapshot(
     from .audio import decode, measure
 
     try:
-        data, rate, rms = decode(path)
+        data, rate, rms, stream = decode(path)
         # Native-rate loudness and the downmixed feature extraction are independent.
         # Batch workers own their parallelism and avoid nested thread pools.
         data.flags.writeable = False
         if parallel and len(data) >= rate:
             with ThreadPoolExecutor(max_workers=1) as pool:
-                measurement = pool.submit(measure, path, data, rate, rms)
+                measurement = pool.submit(measure, path, data, rate, rms, stream)
                 features = _features(data, rate, rms)
                 if on_audio:
                     on_audio(data)
                 info = measurement.result()
         else:
-            info = measure(path, data, rate, rms)
+            info = measure(path, data, rate, rms, stream)
             features = _features(data, rate, rms)
             if on_audio:
                 on_audio(data)
         bpm, windows = features.timing(info, settings)
     except (OSError, sf.SoundFileError) as error:
-        raise ValueError(f"Could not read MP3 file ({path}): {error}") from error
+        raise ValueError(f"Could not read audio file ({path}): {error}") from error
     return PreparedTrack(info, features, settings, bpm, windows)
 
 
 def prepare(path: str | PathLike[str], settings: Settings | None = None) -> PreparedTrack:
-    """Decode and measure one local MP3 for repeated threshold adjustments.
+    """Decode and measure one local audio file for repeated threshold adjustments.
 
     Parameters
     ----------
     path : str or path-like
-        Input MP3. The snapshot is independent of later file changes.
+        Input audio file. The snapshot is independent of later file changes.
     settings : Settings or None
         Initial analysis settings, including any preferred tempo in BPM.
 
@@ -185,7 +185,7 @@ def prepare(path: str | PathLike[str], settings: Settings | None = None) -> Prep
     Raises
     ------
     ValueError
-        If the input cannot be decoded as MP3.
+        If the input cannot be decoded as supported audio.
 
     Examples
     --------
@@ -208,12 +208,12 @@ def analyze(
     bpm_range: tuple[float, float] | None = None,
     cache_dir: str | PathLike[str] | None = None,
 ) -> Track:
-    """Analyze a local MP3 without modifying it.
+    """Analyze a local audio file without modifying it.
 
     Parameters
     ----------
     path : str or path-like
-        Path to the MP3 file. Tags are optional.
+        Path to the audio file. Tags are optional.
     interval_s : float, default 1
         Spacing of energy overview points in seconds, at least 0.01.
     min_change : float, default 1
@@ -242,7 +242,7 @@ def analyze(
     Raises
     ------
     ValueError
-        If the input cannot be decoded as MP3 or a setting is invalid.
+        If the input cannot be decoded as supported audio or a setting is invalid.
 
     Examples
     --------

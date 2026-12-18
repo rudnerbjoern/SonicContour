@@ -2,18 +2,15 @@
 
 ## Unreleased
 
-- Made **Neon Tides** the default song in the listening room. **Load demo** returns to the same track after opening another MP3.
-- Added a GitHub Pages project site with a local preview and an interactive, synthesized house track. Jump between five sections and download the MP3 or its analysis.
-- Added live percentages beside the virtual stage controls, including the direction of each strobe accent.
-- Added `Track.summary()`, `--summary` and **Save summary** for compact music library records.
-- Made detailed analysis the default in the listening room. Lighting controls load on demand.
-- Added an optional [virtual stage](docs/listening.md#virtual-stage) with five fixture groups, gradual builds and full-stage changes on strong steps in the listening room.
-- Added [versioned lighting presets](docs/integrations/lighting-presets-v1.md) and a rehearsal guide for reducing rapid changes between adjacent stages.
-- Added `energy.peak_level` and source times for the strongest 15-second passage. Select its time range in the listening room to jump there.
-- Added mouse, keyboard and touch help for all five detection settings.
-- Added `energy.normalized_level` for sorting tracks with partial loudness compensation. The original track score, playback queries and lighting exports stay unchanged. Reanalyze older files to populate the new field.
-- Added [blind A/B reviews](docs/calibration.md) with passage loops, separate intensity and lighting judgments, and local review files.
-- Added offline experiments for loudness and rhythm weighting, a generated benchmark and evaluation on held-out recordings.
+- Analyze WAV, FLAC, AIFF and Ogg Vorbis alongside MP3 in Python, the CLI, mixed batches and the listening room. Full results include the detected format, codec and bit depth when available.
+- Export compact library records with `Track.summary()`, `--summary` or **Save summary**.
+- Sort tracks by `energy.normalized_level` with partial loudness compensation. Find the strongest 15-second passage with `energy.peak_level` and its timestamps, or jump to it in the listening room. Reanalyze older files to populate these fields. The original energy score is unchanged.
+- The listening room opens in detailed analysis mode and offers mouse, keyboard and touch help for all five detection settings. Lighting controls load on demand.
+- Explore **Neon Tides**, the new house demo shared by the listening room and the GitHub Pages site. Preview the site locally, jump between five sections and download the MP3 or its analysis.
+- Preview five fixture groups on the optional [virtual stage](docs/listening.md#virtual-stage) with live levels and strobe direction. Use the [lighting presets and rehearsal guide](docs/integrations/lighting-presets-v1.md) to reduce rapid changes between adjacent levels.
+- Compare energy and lighting in [blind A/B reviews](docs/calibration.md) with passage loops and locally saved ratings. Evaluate loudness and rhythm weighting on a synthetic benchmark and held-out recordings.
+- Fixed VS Code test discovery on Windows and conflicting Pylance settings. Strict type checks now cover the listening room and both demo generators.
+- Expanded tests for CLI startup and batch memory limits. VS Code coverage now counts only the production package, including unexecuted modules.
 
 ## 0.2.0 — 2026-12-17
 

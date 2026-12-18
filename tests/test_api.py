@@ -98,6 +98,7 @@ def test_schema_v1_round_trip(demo_json: bytes, demo_track: Track) -> None:
     expected = json.loads(demo_json)
     jsonschema.validate(expected, Track.model_json_schema())
     assert demo_track.schema_version == "1.0"
+    assert demo_track.file.format is demo_track.file.codec is demo_track.file.bit_depth is None
     assert demo_track.energy.normalized_level is None
     assert json.loads(demo_track.to_json()) == expected
     assert demo_track.at(9).level == 1.405

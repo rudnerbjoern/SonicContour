@@ -50,6 +50,42 @@
           ],
           "title": "Bitrate Kbps"
         },
+        "format": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/AudioFormat"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "codec": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Codec"
+        },
+        "bit_depth": {
+          "anyOf": [
+            {
+              "exclusiveMinimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Bit Depth"
+        },
         "channels": {
           "title": "Channels",
           "type": "integer"
@@ -102,6 +138,16 @@
       ],
       "title": "AudioFile",
       "type": "object"
+    },
+    "AudioFormat": {
+      "enum": [
+        "MP3",
+        "WAV",
+        "FLAC",
+        "AIFF",
+        "OGG"
+      ],
+      "type": "string"
     },
     "Change": {
       "additionalProperties": false,

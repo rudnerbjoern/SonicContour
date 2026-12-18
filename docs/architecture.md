@@ -1,6 +1,6 @@
 # Architecture
 
-SonicContour analyzes MP3s offline for tempo, key and energy. Each recording
+SonicContour analyzes audio files offline for tempo, key and energy. Each recording
 produces a self-contained `Track`. A music library can use `track.summary()`
 to extract catalog fields. Playback queries and lighting controls are optional
 uses of that same analysis.
@@ -9,7 +9,7 @@ uses of that same analysis.
 
 ```mermaid
 flowchart TD
-    mp3["MP3 file"] --> decode["Decode audio"]
+    source["MP3, WAV, FLAC, AIFF or Ogg Vorbis"] --> decode["Identify and decode audio"]
     decode --> info["Measurements and metadata"]
     decode --> mono["12 kHz mono signal"]
     mono --> rhythm["Rhythm features"]
@@ -48,6 +48,7 @@ All package modules live in [src/soniccontour](../src/soniccontour/).
 | `analyzer.py` | Prepare one recording and apply settings to its features |
 | `batch.py` | Bound concurrent inputs by CPU and memory and collect ordered results |
 | `cache.py` | Verify content, settings and version and atomically store opt-in results |
+| `_formats.py` | Identify supported streams and read encoding details, titles and artists |
 | `audio.py` | Decode, measure original audio, resample and extract rhythmic features |
 | `tempo.py` | Estimate pulse and sustained tempo regions and supply local analysis periods |
 | `contours.py` | Track gradual tempo motion and summarize long energy rises and falls |

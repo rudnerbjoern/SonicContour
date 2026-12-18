@@ -2,6 +2,7 @@
 """Exercise the real Python module and capture argument handling in-process."""
 
 import json
+import runpy
 import subprocess
 import sys
 from pathlib import Path
@@ -100,14 +101,25 @@ def test_cli_and_invalid_input(tmp_path: Path) -> None:
     assert Track.from_json(target.read_bytes()) == track
 
 
-def test_cli_schema_and_analysis(
+def test_module_entry_point(
+    monkeypatch: pytest.MonkeyPatch, capsysbinary: pytest.CaptureFixture[bytes]
+) -> None:
+    """Only running the package as __main__ should invoke the CLI."""
+    monkeypatch.setattr(sys, "argv", ["soniccontour", "--schema"])
+    runpy.run_module("soniccontour")
+    assert capsysbinary.readouterr() == (b"", b"")
+
+    runpy.run_module("soniccontour", run_name="__main__")
+    result = capsysbinary.readouterr()
+    assert result.err == b""
+    assert json.loads(result.out) == Track.model_json_schema()
+
+
+def test_cli_analysis(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
     capsysbinary: pytest.CaptureFixture[bytes],
 ) -> None:
-    monkeypatch.setattr(sys, "argv", ["soniccontour", "--schema"])
-    main()
-    assert json.loads(capsysbinary.readouterr().out) == Track.model_json_schema()
     path = tmp_path / "sound.mp3"
     sf.write(path, bass_break(), SAMPLE_RATE)
     target = tmp_path / "out.json"
@@ -173,11 +185,22 @@ def test_cli_usage_errors(
     assert result.err
 
 
-def test_reject_disguised_wav(tmp_path: Path) -> None:
-    path = tmp_path / "invalid.mp3"
-    sf.write(path, np.zeros(SAMPLE_RATE), SAMPLE_RATE, format="WAV")
-    with pytest.raises(ValueError):
-        analyze(path)
+def test_mixed_format_batch(tmp_path: Path) -> None:
+    wav = tmp_path / "actually a WAV.mp3"
+    flac = tmp_path / "song.flac"
+    invalid = tmp_path / "bad.wav"
+    # Quantize once so both lossless containers hold exactly the same samples.
+    samples = np.rint(bass_break() * 32767).astype(np.int16)
+    sf.write(wav, samples, SAMPLE_RATE, format="WAV", subtype="PCM_16")
+    sf.write(flac, samples, SAMPLE_RATE, subtype="PCM_16")
+    invalid.write_bytes(b"not audio")
+    result = _cli("--batch", wav, invalid, flac, "--workers", "2")
+    assert result.returncode == 1
+    first, bad, last = json.loads(result.stdout)
+    assert first["track"]["file"]["format"] == "WAV"
+    assert bad["error"] and bad["track"] is None
+    assert last["track"]["file"]["format"] == "FLAC"
+    assert first["track"]["energy"] == last["track"]["energy"]
 
 
 def test_tempo_options(

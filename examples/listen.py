@@ -9,6 +9,7 @@ import time
 import webbrowser
 from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from io import BytesIO
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from urllib.parse import parse_qs, urlsplit
@@ -17,11 +18,12 @@ import numpy as np
 import soundfile as sf
 from pydantic import BaseModel, ConfigDict, Field
 
-from examples.generate_house import write_house
 from soniccontour import PreparedTrack, Settings, Track, lighting
 from soniccontour._experiment import Variant, score
 from soniccontour.analyzer import prepare_snapshot
-from soniccontour.audio import AudioArray
+from soniccontour.audio import AudioArray, decode
+
+from .generate_house import write_house
 
 _ASSETS = Path(__file__).with_name("listening")
 _ROUTES = {
@@ -33,6 +35,14 @@ _ROUTES = {
     "/compare.js": ("compare.js", "text/javascript"),
 }
 _MAX_BYTES = 100 * 1024 * 1024
+_AUDIO_TYPES = {
+    "application/octet-stream",
+    "audio/mpeg",
+    "audio/wav",
+    "audio/flac",
+    "audio/aiff",
+    "audio/ogg",
+}
 _ANALYSIS_LOCK = threading.Lock()
 _ANALYSIS_PARAMS = frozenset({"bpm", "min_change", "min_beats", "persistent_beats", "hysteresis"})
 
@@ -106,7 +116,7 @@ class _Session:
         if not isinstance(request, _Comparison):
             return lighting(control, hysteresis=self._hysteresis).model_dump_json().encode()
 
-        from examples.calibration_metrics import compare
+        from .calibration_metrics import compare
 
         candidate, diagnostics = score(self._prepared, control.settings, request.variant)
         data = {
@@ -166,8 +176,16 @@ class _Server(ThreadingHTTPServer):
             return self._demo
 
 
+def _preview(path: Path) -> bytes:
+    """Return a temporary PCM copy for browsers without a native decoder."""
+    samples, rate, _, _ = decode(path)
+    with BytesIO() as output:
+        sf.write(output, samples, rate, format="WAV", subtype="PCM_16")
+        return output.getvalue()
+
+
 class _Handler(BaseHTTPRequestHandler):
-    """Serve only bundled files and accept same-origin MP3 requests."""
+    """Serve only bundled files and accept same-origin audio requests."""
 
     @property
     def _host(self) -> str:
@@ -232,7 +250,7 @@ class _Handler(BaseHTTPRequestHandler):
             self.headers.get("Host") != self._host
             or self.headers.get("Origin") != f"http://{self._host}"
             or self.headers.get_content_type()
-            != ("application/json" if projection else "audio/mpeg")
+            not in ({"application/json"} if projection else _AUDIO_TYPES)
         ):
             self.send_error(HTTPStatus.FORBIDDEN)
             return
@@ -240,7 +258,7 @@ class _Handler(BaseHTTPRequestHandler):
             self._project()
             return
         target = urlsplit(self.path)
-        if target.path != "/analyze":
+        if target.path not in {"/analyze", "/preview"}:
             self.send_error(HTTPStatus.NOT_FOUND)
             return
         try:
@@ -254,7 +272,7 @@ class _Handler(BaseHTTPRequestHandler):
             self._reply(b"Check the BPM and detection thresholds.", "text/plain", 400)
             return
         if not 0 < length <= _MAX_BYTES:
-            self._reply(b"Choose a non-empty MP3 up to 100 MiB.", "text/plain", 413)
+            self._reply(b"Choose a non-empty audio file up to 100 MiB.", "text/plain", 413)
             return
         if not _ANALYSIS_LOCK.acquire(blocking=False):
             self._reply(b"Another analysis is running. Try again shortly.", "text/plain", 409)
@@ -262,7 +280,7 @@ class _Handler(BaseHTTPRequestHandler):
         try:
             self.connection.settimeout(30)
             with TemporaryDirectory() as folder:
-                path = Path(folder) / "track.mp3"
+                path = Path(folder) / "track.audio"
                 with path.open("wb") as target_file:
                     remaining = length
                     while remaining:
@@ -272,13 +290,20 @@ class _Handler(BaseHTTPRequestHandler):
                         target_file.write(chunk)
                         remaining -= len(chunk)
                 assert isinstance(self.server, _Server)
-                result = self.server.session.review(path, settings, hysteresis)
+                if target.path == "/preview":
+                    result = _preview(path)
+                else:
+                    result = self.server.session.review(path, settings, hysteresis)
         except (ValueError, OSError, sf.SoundFileError):
-            self._reply(b"Could not analyze this MP3. Check the recording.", "text/plain", 422)
+            self._reply(
+                b"Choose mono or stereo MP3, PCM WAV, FLAC, PCM AIFF or Ogg Vorbis audio.",
+                "text/plain",
+                422,
+            )
             return
         finally:
             _ANALYSIS_LOCK.release()
-        self._reply(result, "application/json")
+        self._reply(result, "audio/wav" if target.path == "/preview" else "application/json")
 
 
 def create_server(port: int = 0) -> ThreadingHTTPServer:

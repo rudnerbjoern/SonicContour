@@ -3,9 +3,17 @@
 *Discover the shape of music.*
 
 SonicContour is an offline Python library and command-line tool for music analysis.
-Find the **BPM, musical key and overall energy** of an MP3 or prepare a catalog
+Find the **BPM, musical key and overall energy** of a song or prepare a catalog
 for an entire music library. Save a compact JSON summary for each song or keep
 the full analysis to explore changes in tempo, key and intensity.
+
+## Supported audio
+
+Analyze mono or stereo **MP3, WAV, FLAC, AIFF and Ogg Vorbis** recordings.
+WAV and AIFF support integer PCM and floating-point audio. SonicContour
+identifies the stream by its contents and reads it directly. You can mix
+formats in one batch. The full [file metadata](docs/json.md#file) includes
+the detected format, codec and bit depth when known.
 
 ## Analyze one song
 
@@ -37,14 +45,14 @@ different calculations, so the passage score can be lower than the track score.
 ## Build a music library
 
 ```sh
-soniccontour --batch "first.mp3" "second.mp3" --summary -o library.json
+soniccontour --batch "first.flac" "second.wav" --summary -o library.json
 ```
 
 Each entry contains the path, a summary and an error field. The batch keeps
 input order and reports unreadable files individually. Use
 [Python to scan a folder](docs/python-api.md#build-a-music-library) or
 [cache previous analyses](docs/performance.md#optional-result-cache)
-for repeated imports. SonicContour leaves your MP3s and their tags unchanged.
+for repeated imports. SonicContour leaves your recordings and their tags unchanged.
 
 ## Try it locally
 
@@ -108,7 +116,7 @@ Run the optional [listening room](docs/listening.md) from the project root.
 uv run --locked python -m examples.listen
 ```
 
-Open an MP3 to see the tempo, key, energy scores and continuous energy
+Open a recording to see the tempo, key, energy scores and continuous energy
 curve. **Save summary** downloads a catalog entry. **Save analysis** includes
 the timeline. The room opens with **Neon Tides**, the same house track as
 the project site. Listen for the drop at 37.5 seconds and compare your marks
@@ -143,7 +151,7 @@ in the receiving application.
 
 ## Install in another project
 
-Run `uv build` in this checkout. From a separate Python environment, install the resulting wheel using `python -m pip install path/to/soniccontour-0.2.0-py3-none-any.whl`. The console command and `python -m soniccontour` use the same options. The audio backend needs an MP3-capable libsndfile.
+Run `uv build` in this checkout. From a separate Python environment, install the resulting wheel using `python -m pip install path/to/soniccontour-0.2.0-py3-none-any.whl`. The console command and `python -m soniccontour` use the same options. The audio backend needs a libsndfile build with the relevant codecs.
 
 ## Guides
 

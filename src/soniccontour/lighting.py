@@ -33,7 +33,7 @@ def __getattr__(name: str) -> object:
 
 
 def lighting(track: Track, *, hysteresis: float = 0.2) -> "LightingTrack":
-    """Build a seek-safe, whole-number lighting view without decoding the MP3.
+    """Build a seek-safe, whole-number lighting view without decoding the recording.
 
     Parameters
     ----------

@@ -142,7 +142,7 @@ const review = (() => {
 
   function updatePanel() {
     $("abPhase").textContent = revealed ? "3 · Results" : challenger ? "2 · Compare" : "1 · Blind ratings";
-    $("abStatus").textContent = revised ? "Practice only · start A/B before opening a fresh MP3 for blind ratings"
+    $("abStatus").textContent = revised ? "Practice only · start A/B before opening a fresh recording for blind ratings"
       : plan ? "Frozen comparison" : "Calibration";
     $("abStatus").classList.toggle("gold", revised);
     $("abBlind").hidden = Boolean(challenger);
@@ -203,7 +203,7 @@ const review = (() => {
     const response = await fetch("/compare", {
       method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify(payload)
     });
-    if (response.status === 409) throw new Error("Session changed. Check for other tabs and reopen the MP3.");
+    if (response.status === 409) throw new Error("Session changed. Check for other tabs and reopen the recording.");
     if (!response.ok) throw new Error("Comparison failed. Check the analysis settings and server.");
     const data = await response.json();
     return {...control, ...data, stages: data.lighting.energy.flow.map(p => [p.time, p.level])};

@@ -61,7 +61,7 @@ function attachLighting(data, lighting) {
   data.stages = lighting.energy.flow.map(p => [p.time, p.level]);
 }
 
-// Request the held timeline once, without uploading or decoding the MP3 again.
+// Request the held timeline once, without uploading or decoding the recording again.
 async function ensureLighting() {
   if (result.lighting) return true;
   if (busy) return false;
@@ -95,8 +95,8 @@ async function load(file, reanalyze = false) {
   if (busy || (reanalyze && review.active)) return;
   if (!reanalyze && (dirty || rampStart !== null || review.unsaved)
       && !confirm("Discard unsaved marks or review and open another track?")) return;
-  if (file && (!/\.mp3$/i.test(file.name) || !file.size || file.size > 100 * 1024 ** 2)) {
-    notify("Choose a non-empty .mp3 file up to 100 MiB.");
+  if (file && (!file.size || file.size > 100 * 1024 ** 2)) {
+    notify("Choose a non-empty audio file up to 100 MiB.");
     return;
   }
   if (!$("tune").reportValidity()) return;
@@ -115,11 +115,11 @@ async function load(file, reanalyze = false) {
   try {
     if (!file) {
       const demo = await fetch("/demo.mp3");
-      if (!demo.ok) throw new Error("Could not generate the demo. Try opening an MP3.");
+      if (!demo.ok) throw new Error("Could not generate the demo. Try opening an audio file.");
       file = new File([await demo.blob()], "Neon Tides.mp3", {type: "audio/mpeg"});
     }
     const response = await fetch("/analyze?" + settings, {
-      method: "POST", headers: {"Content-Type": "audio/mpeg"}, body: file
+      method: "POST", headers: {"Content-Type": "application/octet-stream"}, body: file
     });
     if (!response.ok) {
       const message = await response.text();
@@ -133,7 +133,7 @@ async function load(file, reanalyze = false) {
       if (audio.src) URL.revokeObjectURL(audio.src);
       source = file;
       $("fixedBpm").value = "";
-      audio.src = URL.createObjectURL(file);
+      setPlaybackSource(file, data.track.file.format);
       marks = [];
       dirty = false;
       rampStart = null;
@@ -146,7 +146,7 @@ async function load(file, reanalyze = false) {
     const track = result.track;
     $("workspace").hidden = false;
     $("title").textContent = track.file.title || source.name;
-    $("artist").textContent = [track.file.artist, source.name, Math.round(track.file.sample_rate_hz / 100) / 10 + " kHz"]
+    $("artist").textContent = [track.file.artist, source.name, track.file.format, Math.round(track.file.sample_rate_hz / 100) / 10 + " kHz"]
       .filter((x, i) => x && (i !== 1 || track.file.title)).join("  ·  ");
     $("bpmLabel").textContent = track.bpm.ramps.length ? "Main BPM" : "BPM";
     $("bpm").textContent = track.settings.bpm != null
@@ -224,7 +224,7 @@ window.ondrop = e => {
   e.preventDefault();
   $("drop").classList.remove("active");
   if (e.dataTransfer.files.length === 1) load(e.dataTransfer.files[0]);
-  else notify("Drop one MP3 at a time.");
+  else notify("Drop one audio file at a time.");
 };
 
 function warnBeforeLeaving(event) {
@@ -259,7 +259,7 @@ function seek(t) {
   draw();
 }
 function play() {
-  audio.play().catch(() => notify("Playback failed. Check your browser's MP3 support."));
+  audio.play().catch(() => notify("Could not start playback. Try again after the audio loads."));
 }
 function toggle() {
   if (audio.paused) play();
@@ -284,7 +284,30 @@ audio.onpause = () => {
   $("play").setAttribute("aria-label", "Play");
   if (result) draw();
 };
-audio.onerror = () => notify("The browser could not decode this recording.");
+function setPlaybackSource(file, format) {
+  const types = {MP3: "audio/mpeg", WAV: "audio/wav", AIFF: "audio/aiff", FLAC: "audio/flac", OGG: "audio/ogg"};
+  const original = URL.createObjectURL(file.slice(0, file.size, types[format]));
+  const failed = () => notify("The browser could not play this recording. Analysis is still available.");
+  audio.onerror = async () => {
+    // Retry once with PCM. Keep the original file for analysis, exports and marks.
+    audio.onerror = failed;
+    notify("Preparing a local WAV preview…");
+    try {
+      const response = await fetch("/preview", {
+        method: "POST", headers: {"Content-Type": "application/octet-stream"}, body: file
+      });
+      if (!response.ok) throw new Error();
+      const wav = await response.blob();
+      if (audio.src !== original) return;
+      audio.src = URL.createObjectURL(wav);
+      URL.revokeObjectURL(original);
+      notify("");
+    } catch {
+      if (audio.src === original) failed();
+    }
+  };
+  audio.src = original;
+}
 audio.onseeked = () => { if (result) draw(); };
 $("seek").oninput = e => seek(left + e.target.valueAsNumber * duration() / zoom);
 $("seek").onpointerdown = e => {
@@ -665,7 +688,7 @@ function saveJSON(value, suffix) {
   const url = URL.createObjectURL(new Blob([JSON.stringify(value, null, 2)], {type: "application/json"}));
   const link = document.createElement("a");
   link.href = url;
-  link.download = source.name.replace(/\.mp3$/i, "") + suffix;
+  link.download = source.name.replace(/\.[^.]+$/, "") + suffix;
   link.click();
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }

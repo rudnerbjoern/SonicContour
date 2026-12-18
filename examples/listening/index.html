@@ -21,11 +21,11 @@
     <span class="subtitle">Listening room</span>
     <div class="spacer"></div>
     <button id="demo">Load demo</button>
-    <button id="open" class="primary"><span aria-hidden="true">＋</span> Open MP3</button>
-    <input id="file" type="file" accept=".mp3,audio/mpeg" hidden>
+    <button id="open" class="primary"><span aria-hidden="true">＋</span> Open audio</button>
+    <input id="file" type="file" accept=".mp3,.wav,.wave,.flac,.aif,.aiff,.aifc,.ogg,.oga" hidden>
   </nav></header>
   <main>
-    <div id="drop">Drop an MP3 here</div>
+    <div id="drop">Drop MP3, WAV, FLAC, AIFF or Ogg Vorbis here</div>
     <p id="status" role="status">Preparing the demo…</p>
     <section id="workspace" hidden>
       <div class="summary">
@@ -260,7 +260,7 @@
         </aside>
       </div>
     </section>
-    <footer>Drop an MP3 anywhere · Space to play · ← / → to seek 1 s · Shift + arrows for 0.05 s<br>Local session · Save marks before closing this page</footer>
+    <footer>Drop audio anywhere · Space to play · ← / → to seek 1 s · Shift + arrows for 0.05 s<br>Local session · Save marks before closing this page</footer>
     <audio id="audio" preload="auto"></audio>
   </main>
 </body>

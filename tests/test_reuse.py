@@ -133,8 +133,10 @@ def test_batch_worker_limits_and_errors(recording: Path, monkeypatch: pytest.Mon
     monkeypatch.setattr(
         os, "process_cpu_count" if sys.version_info >= (3, 13) else "cpu_count", lambda: 4
     )
-    monkeypatch.setattr(batch, "_available_bytes", lambda: 256 * 1024**2)
-    assert batch._worker_limit(inputs, 4) == 1
+    # Reserve 512 MiB for the host and 512 MiB per concurrent file.
+    for available, expected in [(0, 1), (1536 * 1024**2 - 1, 1), (1536 * 1024**2, 2)]:
+        with patch.object(batch, "_available_bytes", return_value=available):
+            assert batch._worker_limit(inputs, 4) == expected
     monkeypatch.setattr(batch, "_available_bytes", lambda: 8 * 1024**3)
     assert batch._worker_limit(inputs, None) == 2
     assert batch._worker_limit(inputs, 4) == 3

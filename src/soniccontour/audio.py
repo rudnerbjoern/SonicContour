@@ -4,16 +4,14 @@
 import math
 from collections.abc import Iterator
 from pathlib import Path
-from typing import Protocol, runtime_checkable
 
 import numpy as np
 import pyloudnorm as pyln
 import soundfile as sf
-from mutagen import MutagenError
-from mutagen.mp3 import MP3
 from numpy.typing import NDArray
 from scipy import fft, ndimage, signal
 
+from ._formats import StreamInfo, stream_info
 from .models import AudioFile
 
 # All music features use a shared working rate and a 10 ms rhythm grid.
@@ -30,24 +28,17 @@ type AudioArray = NDArray[np.float32]
 type FeatureArray = NDArray[np.float64]
 
 
-@runtime_checkable
-class _TagReader(Protocol):
-    """Minimal ID3 query supported by Mutagen's dynamically populated tags."""
-
-    def get(self, key: str, default: str, /) -> object: ...
-
-
 def _db(amplitude: float) -> float | None:
     return round(20 * math.log10(amplitude), 3) if amplitude > 0 else None
 
 
 def read_audio(path: Path) -> tuple[AudioFile, AudioArray]:
-    """Decode an MP3 without modifying the source.
+    """Decode an audio file without modifying the source.
 
     Parameters
     ----------
     path : Path
-        Local MP3 file.
+        Local audio file.
 
     Returns
     -------
@@ -60,55 +51,44 @@ def read_audio(path: Path) -> tuple[AudioFile, AudioArray]:
     Raises
     ------
     ValueError
-        If the input contains no usable MP3 audio.
+        If the input contains no usable audio.
     OSError
         If the file cannot be opened.
     soundfile.SoundFileError
         If decoding fails.
     """
-    data, rate, rms = decode(path)
-    return measure(path, data, rate, rms), downmix(data, rate, rms)
+    data, rate, rms, info = decode(path)
+    return measure(path, data, rate, rms, info), downmix(data, rate, rms)
 
 
-def decode(path: Path) -> tuple[AudioArray, int, float]:
+def decode(path: Path) -> tuple[AudioArray, int, float, StreamInfo]:
     """Read the native channels once and measure their joint RMS."""
     with path.open("rb") as stream, sf.SoundFile(stream) as audio:
-        if audio.subtype != "MPEG_LAYER_III":
-            raise ValueError(f"{path.name} is not an MP3 file.")
+        info = stream_info(path, audio)
         rate = audio.samplerate
         data = audio.read(dtype="float32", always_2d=True)
     if not len(data) or not np.isfinite(data).all():
         raise ValueError(f"No decodable audio samples in {path.name}.")
     rms = math.sqrt(float(np.mean(np.square(data), dtype=np.float64)))
-    return data, rate, rms
+    return data, rate, rms, info
 
 
-def measure(path: Path, data: AudioArray, rate: int, rms: float) -> AudioFile:
+def measure(path: Path, data: AudioArray, rate: int, rms: float, info: StreamInfo) -> AudioFile:
     """Measure loudness on the original channels independently of the musical features."""
     duration = len(data) / rate
     # Integrated loudness requires at least one 400 ms block.
     loudness = pyln.Meter(rate).integrated_loudness(data) if duration >= 0.4 else None
-    bitrate, title, artist = None, None, None
-    try:
-        meta = MP3(path)
-        # Mutagen fills codec-dependent info and tag classes dynamically.
-        bits_per_s: object = getattr(meta.info, "bitrate", None)
-        tags: object = getattr(meta, "tags", None)
-        if isinstance(bits_per_s, (float, int)) and bits_per_s:
-            bitrate = round(bits_per_s / 1000, 2)
-        if isinstance(tags, _TagReader):
-            title = str(tags.get("TIT2", "")) or None
-            artist = str(tags.get("TPE1", "")) or None
-    except MutagenError:
-        pass  # Corrupt metadata need not prevent decoding.
     return AudioFile(
         name=path.name,
-        title=title,
-        artist=artist,
+        title=info.title,
+        artist=info.artist,
         duration_s=duration,
         sample_rate_hz=rate,
         channels=data.shape[1],
-        bitrate_kbps=bitrate,
+        bitrate_kbps=info.bitrate_kbps,
+        format=info.format,
+        codec=info.codec,
+        bit_depth=info.bit_depth,
         rms_dbfs=_db(rms),
         peak_dbfs=_db(max(float(data.max()), -float(data.min()))),
         integrated_lufs=round(loudness, 3)

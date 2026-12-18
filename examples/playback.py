@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-only
-"""Query an existing analysis without reopening the MP3."""
+"""Query an existing analysis without reopening the recording."""
 
 import argparse
 from pathlib import Path

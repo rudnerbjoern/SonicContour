@@ -79,7 +79,10 @@ All positions and durations use seconds in the original recording, starting at t
 | `name`, `title`, `artist` | Filename and optional title and artist. These can identify the recording. |
 | `duration_s` | Decoded duration in seconds |
 | `sample_rate_hz`, `channels` | Original sample rate in Hz and number of channels |
-| `bitrate_kbps` | Stream bitrate in kbit/s when available |
+| `format` | Detected source format, one of `MP3`, `WAV`, `FLAC`, `AIFF` or `OGG` |
+| `codec` | Encoding such as `MPEG_LAYER_III`, `PCM_24`, `FLOAT`, `FLAC` or `VORBIS` |
+| `bit_depth` | Source bits per sample for PCM, floating point or FLAC. Null for MP3 and Vorbis. Older analyses may omit all three encoding fields. |
+| `bitrate_kbps` | Stream bitrate in kbit/s when available. For PCM this is sample rate × channels × bits per sample divided by 1000. |
 | `rms_dbfs`, `peak_dbfs` | RMS and decoded sample peak in dBFS, or null without a finite level |
 | `integrated_lufs` | Integrated loudness in LUFS, or null when unavailable |
 
