@@ -47,7 +47,8 @@ Follow the [commit-message guide](.github/commit-message-instructions.md) for th
 
 ## Pull request labels
 
-For pull requests targeting `main`, the branch prefix selects an existing label.
+For branches in this repository targeting `main`, the branch prefix selects
+an existing label. The workflow skips pull requests from forks and Dependabot.
 
 | Example branch | Label |
 | --- | --- |
