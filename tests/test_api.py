@@ -24,6 +24,7 @@ def test_levels_and_unknown_values(tmp_path: Path) -> None:
     assert silence.energy.window_mode == "seconds"
     assert silence.bpm.average is None
     assert silence.key.name is None
+    assert silence.energy.normalized_level == silence.energy.global_level == 1
     assert silence.file.integrated_lufs is None
     assert silence.file.rms_dbfs is None
     assert not silence.energy.changes
@@ -37,7 +38,9 @@ def test_levels_and_unknown_values(tmp_path: Path) -> None:
     assert info.integrated_lufs == pytest.approx(-23, abs=1)
 
     sf.write(path, np.zeros(RATE // 10), RATE)
-    assert analyze(path).file.integrated_lufs is None
+    short = analyze(path)
+    assert short.file.integrated_lufs is None
+    assert short.energy.normalized_level == short.energy.global_level
 
 
 def test_stereo_phase_cancellation(tmp_path: Path) -> None:
@@ -95,6 +98,7 @@ def test_schema_v1_round_trip(demo_json: bytes, demo_track: Track) -> None:
     expected = json.loads(demo_json)
     jsonschema.validate(expected, Track.model_json_schema())
     assert demo_track.schema_version == "1.0"
+    assert demo_track.energy.normalized_level is None
     assert json.loads(demo_track.to_json()) == expected
     assert demo_track.at(9).level == 1.405
     assert demo_track.at(9).activity == 41.14

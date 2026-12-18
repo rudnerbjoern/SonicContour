@@ -8,8 +8,8 @@ import numpy as np
 import pytest
 import soundfile as sf
 
-from soniccontour import LightingTrack, Settings, Track, analyze, lighting
-from soniccontour.audio import FPS, RATE
+from soniccontour import LightingTrack, Settings, Track, analyze, lighting, prepare
+from soniccontour.audio import FPS, RATE, read_audio
 from soniccontour.energy import energy
 
 
@@ -24,7 +24,7 @@ def test_calibration_after_detection(demo_track: Track) -> None:
         np.zeros((frames // 20, 12)),
         np.full(frames, 0.5),
     )
-    features = (levels, levels, levels, np.full(frames, 42.0))
+    features = (levels, levels, levels, np.full(frames, 42.0), 9.4)
     with patch("soniccontour.energy._features", return_value=features):
         settings = Settings()
         result = energy(*inputs, "beats", duration, settings)
@@ -161,3 +161,53 @@ def test_double_time_preserves_half_second_fallback() -> None:
     normal = energy(*args, slow, "mixed", 18, Settings())
     double = energy(*args, fast, "mixed", 18, Settings(), window_beats=2)
     assert normal.flow == double.flow
+
+
+def test_sorting_score_only_uses_loudness_for_track_comparison(tmp_path: Path) -> None:
+    """Vary the loudness measurement alone and verify the exact original controls."""
+    path = tmp_path / "steady.mp3"
+    t = np.arange(6 * RATE) / RATE
+    sf.write(path, 0.25 * np.sin(2 * np.pi * 85 * t), RATE)
+    info, _ = read_audio(path)
+    baseline = analyze(path)
+    original = baseline.energy.global_level
+    assert 1.4 < original < 5.6
+    for difference in (-5.0, 0.0, 5.0, None):
+        loudness = None if difference is None else -8.742 + difference
+        measured = info.model_copy(update={"integrated_lufs": loudness})
+        with patch("soniccontour.audio.measure", return_value=measured):
+            track = analyze(path)
+        # 35% compensation, 0.25 levels/dB, 0.81 scale below the upper knee.
+        expected = original - (difference or 0) * 0.35 * 0.25 * 0.81
+        assert track.energy.normalized_level == pytest.approx(expected, abs=0.011)
+        assert (
+            track.energy.model_copy(update={"normalized_level": baseline.energy.normalized_level})
+            == baseline.energy
+        )
+        assert lighting(track).energy == lighting(baseline).energy
+        assert track.at(2.5) == baseline.at(2.5)
+        assert Track.from_json(track.to_json()) == track
+
+
+def test_prepared_sorting_score_matches_long_window_trial(tmp_path: Path) -> None:
+    """An independent full adjustment gives the same global score after a tempo edit."""
+    from soniccontour._experiment import Variant, score
+
+    path = tmp_path / "drive.mp3"
+    t = np.arange(12 * RATE) / RATE
+    music = 0.6 * np.sin(2 * np.pi * 75 * t) + 0.15 * np.exp(-20 * (t % 0.5))
+    sf.write(path, music * np.where((t >= 4) & (t < 6), 0.02, 1), RATE)
+    prepared = prepare(path)
+    path.unlink()
+    for settings in (Settings(), Settings(bpm=155, interval_s=0.2)):
+        track = prepared.analyze(settings)
+        trial, _ = score(prepared, settings, Variant(target_lufs=-8.742, fraction=0.35))
+        assert track.energy.normalized_level == trial.energy.global_level
+        assert track.energy.normalized_level != track.energy.global_level
+        assert "normalized_level" not in lighting(track).energy.model_dump()
+        assert (
+            prepared.analyze(
+                settings.model_copy(update={"min_change": 1.5})
+            ).energy.normalized_level
+            == track.energy.normalized_level
+        )

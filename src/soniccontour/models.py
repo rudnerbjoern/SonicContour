@@ -246,6 +246,20 @@ class Energy(Model):
     """Global level, fine-resolution extrema, relative scale, overview and events."""
 
     global_level: Level
+    normalized_level: Level | None = Field(
+        default=None,
+        description="Loudness-compensated track energy for sorting (1–10). Older analyses may omit it.",
+    )
+    peak_level: Level | None = Field(
+        default=None,
+        description="Highest mean local energy over 15 seconds or the full shorter track (1–10).",
+    )
+    peak_start_s: Seconds | None = Field(
+        default=None, description="Start of the strongest passage in source seconds."
+    )
+    peak_end_s: Seconds | None = Field(
+        default=None, description="Exclusive end of the strongest passage in source seconds."
+    )
     minimum: Level
     maximum: Level
     relative_center: Level
@@ -320,6 +334,18 @@ class Track(Model):
     bpm: Tempo
     key: Key
     energy: Energy
+
+    @model_validator(mode="after")
+    def _check_peak(self) -> Self:
+        level = self.energy.peak_level
+        start, end = self.energy.peak_start_s, self.energy.peak_end_s
+        if level is None and start is None and end is None:
+            return self
+        if level is None or start is None or end is None:
+            raise ValueError("A peak passage requires a level and both time boundaries.")
+        if not start < end <= self.file.duration_s:
+            raise ValueError("Peak passage must be within the recording.")
+        return self
 
     def to_json(self, *, indent: int | None = None) -> str:
         """Serialize this analysis.

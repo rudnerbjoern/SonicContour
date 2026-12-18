@@ -18,7 +18,7 @@ import soundfile as sf
 
 from examples.generate_demo import write_demo
 from soniccontour import PreparedTrack, Settings, Track, lighting
-from soniccontour.analyzer import _prepare
+from soniccontour.analyzer import prepare_snapshot
 from soniccontour.audio import AudioArray
 
 _ASSETS = Path(__file__).with_name("listening")
@@ -79,7 +79,7 @@ class _Session:
         source = (digest, path.name)
         if self._prepared is None or self._source != source:
             peaks: list[float] = []
-            self._prepared = _prepare(
+            self._prepared = prepare_snapshot(
                 path, settings, parallel=True, on_audio=lambda data: peaks.extend(_waveform(data))
             )
             self._peaks = peaks
