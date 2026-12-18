@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.3.0 — 2026-12-18
 
 - Analyze WAV, FLAC, AIFF and Ogg Vorbis alongside MP3 in Python, the CLI, mixed batches and the listening room. Full results include the detected format, codec and bit depth when available. Earlier 1.0 analyses still load.
 - Export compact library records with `Track.summary()`, `--summary` or **Save summary**.
