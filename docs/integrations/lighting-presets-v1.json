@@ -1,0 +1,21 @@
+{
+  "version": "1.0",
+  "analysis": {
+    "bpm": null,
+    "interval_s": 1,
+    "min_change": 1,
+    "min_beats": 2,
+    "persistent_beats": 8
+  },
+  "presets": {
+    "electronic": {
+      "hysteresis": 0.30
+    },
+    "dynamic": {
+      "hysteresis": 0.20
+    },
+    "steady": {
+      "hysteresis": 0.35
+    }
+  }
+}

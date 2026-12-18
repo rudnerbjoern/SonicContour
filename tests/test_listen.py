@@ -46,7 +46,7 @@ def _request(
 
 
 def test_listening_workspace(listener: int) -> None:
-    for route in ("/", "/app.css", "/app.js"):
+    for route in ("/", "/app.css", "/app.js", "/choreography.js", "/stage.js"):
         assert _request(listener, route)
     audio = _request(listener, "/demo.mp3")
     result = json.loads(_request(listener, "/analyze?min_change=0.9&hysteresis=0.35", audio))
@@ -108,3 +108,56 @@ def test_rejected_requests(
     listener: int, path: str, body: bytes | None, local: bool, status: int
 ) -> None:
     _request(listener, path, body, local=local, status=status)
+
+
+def test_compare_snapshot(listener: int) -> None:
+    """Compare through the existing loopback server without another recording upload."""
+    audio = _request(listener, "/demo.mp3")
+    baseline = json.loads(_request(listener, "/analyze?min_change=1.5", audio))
+    assert _request(listener, "/compare.js")
+    assert "lighting" not in baseline
+    assert baseline["summary"] == Track.model_validate(baseline["track"]).summary().model_dump()
+    assert b'value="analysis" selected' in _request(listener, "/")
+    request: dict[str, object] = {
+        "digest": baseline["digest"],
+        "variant": {"target_lufs": -14, "fraction": 0.3, "onset": True},
+        "settings": baseline["track"]["settings"],
+        "hysteresis": 0.2,
+    }
+
+    def send(
+        payload: dict[str, object], status: int, origin: bool = True, route: str = "/compare"
+    ) -> bytes:
+        with closing(HTTPConnection("127.0.0.1", port=listener, timeout=15)) as client:
+            client.request(
+                "POST",
+                route,
+                json.dumps(payload),
+                {
+                    "Origin": f"http://127.0.0.1:{listener}" if origin else "https://example.org",
+                    "Content-Type": "application/json",
+                },
+            )
+            with client.getresponse() as response:
+                assert response.status == status
+                return response.read()
+
+    snapshot = {k: v for k, v in request.items() if k != "variant"}
+    lights = json.loads(send(snapshot, 200, route="/lighting"))
+    send(dict(snapshot, digest="0" * 64), 409, route="/lighting")
+    send(snapshot, 403, False, route="/lighting")
+    send(request, 400, route="/lighting")
+    candidate = json.loads(send(request, 200))
+    assert candidate["metrics"]["detector_identical"]
+    assert candidate["track"]["bpm"] == baseline["track"]["bpm"]
+    assert candidate["track"]["file"] == baseline["track"]["file"]
+    assert "waveform" not in candidate
+    restored = json.loads(send(dict(request, variant={"target_lufs": -14}), 200))
+    assert restored["lighting"] == lights
+    for key in ["track", "curve"]:
+        assert restored[key] == baseline[key]
+    send(request, 403, False)
+    send(dict(request, variant={"target_lufs": -14, "fraction": 0.5}), 400)
+    send(dict(request, digest="0" * 64), 409)
+    send(dict(request, hysteresis=0.1), 409)
+    send(dict(request, settings={}), 409)

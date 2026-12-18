@@ -26,16 +26,25 @@ class _Features:
     chroma: FeatureArray
     key: Key
 
-    def timing(self, duration: float, settings: Settings) -> tuple[Tempo, EnergyWindows]:
+    def timing(self, info: AudioFile, settings: Settings) -> tuple[Tempo, EnergyWindows]:
         from .contours import tempo_contour
         from .energy import energy_windows
         from .tempo import tempo, window_beats
 
+        duration = info.duration_s
         measured, periods, mode = tempo(self.onset, duration, settings, power=self.power)
         beats = window_beats(self.onset, self.power, settings, measured)
         return (
             tempo_contour(self.onset, measured, duration, settings),
-            energy_windows(self.power, self.onset, self.chroma, periods, mode, beats),
+            energy_windows(
+                self.power,
+                self.onset,
+                self.chroma,
+                periods,
+                mode,
+                beats,
+                integrated_lufs=info.integrated_lufs,
+            ),
         )
 
 
@@ -76,19 +85,40 @@ class PreparedTrack:
         --------
         >>> result = prepared.analyze(Settings(min_change=1.5))
         """
+        return self._analyze(settings)
+
+    def _analyze(
+        self,
+        settings: Settings | None,
+        *,
+        rescore: Callable[
+            [AudioFile, AudioArray, FeatureArray, FeatureArray, FeatureArray],
+            tuple[FeatureArray, FeatureArray],
+        ]
+        | None = None,
+    ) -> Track:
+        """Apply settings and optionally rescore energy windows in memory."""
         from .energy import summarize
 
         options = Settings.model_validate((settings or self._settings).model_dump())
         bpm, windows = self._tempo, self._windows
         if _tempo_options(options) != _tempo_options(self._settings):
-            bpm, windows = self._features.timing(self._file.duration_s, options)
+            bpm, windows = self._features.timing(self._file, options)
+        features = self._features
+        scores = (
+            rescore(self._file, features.power, features.onset, features.chroma, windows.frames)
+            if rescore
+            else None
+        )
         return Track(
             schema_version="1.0",
             file=self._file,
             settings=options,
             bpm=bpm,
-            key=self._features.key,
-            energy=summarize(self._features.power, windows, self._file.duration_s, options),
+            key=features.key,
+            energy=summarize(
+                features.power, windows, self._file.duration_s, options, scores=scores
+            ),
         )
 
 
@@ -102,13 +132,14 @@ def _features(data: AudioArray, rate: int, rms: float) -> _Features:
     return _Features(power, onset, chroma, keys(chroma, bass, len(data) / rate))
 
 
-def _prepare(
+def prepare_snapshot(
     path: Path,
     settings: Settings,
     *,
     parallel: bool,
     on_audio: Callable[[AudioArray], None] | None = None,
 ) -> PreparedTrack:
+    """Prepare a snapshot and optionally inspect the original read-only channels once."""
     import soundfile as sf
 
     from .audio import decode, measure
@@ -124,14 +155,13 @@ def _prepare(
                 features = _features(data, rate, rms)
                 if on_audio:
                     on_audio(data)
-                bpm, windows = features.timing(len(data) / rate, settings)
                 info = measurement.result()
         else:
             info = measure(path, data, rate, rms)
             features = _features(data, rate, rms)
             if on_audio:
                 on_audio(data)
-            bpm, windows = features.timing(info.duration_s, settings)
+        bpm, windows = features.timing(info, settings)
     except (OSError, sf.SoundFileError) as error:
         raise ValueError(f"Could not read MP3 file ({path}): {error}") from error
     return PreparedTrack(info, features, settings, bpm, windows)
@@ -162,7 +192,7 @@ def prepare(path: str | PathLike[str], settings: Settings | None = None) -> Prep
     >>> prepared = prepare("song.mp3")
     >>> track = prepared.analyze()
     """
-    return _prepare(Path(path), settings or Settings.model_validate({}), parallel=True)
+    return prepare_snapshot(Path(path), settings or Settings.model_validate({}), parallel=True)
 
 
 def analyze(
@@ -240,7 +270,7 @@ def analyze_file(
         hit = entry.load()
         if hit is not None:
             return hit
-    track = _prepare(path, settings, parallel=parallel).analyze()
+    track = prepare_snapshot(path, settings, parallel=parallel).analyze()
     if entry:
         entry.save(track)
     return track

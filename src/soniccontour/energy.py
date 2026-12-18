@@ -1,7 +1,8 @@
 # SPDX-License-Identifier: GPL-3.0-only
 """Source-time energy contours and multi-scale change detection."""
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
+from math import isfinite
 
 import numpy as np
 from scipy import ndimage, signal
@@ -16,6 +17,7 @@ from .tempo import WindowMode
 # and NumPy round decimal half-ties differently in the reported rate.
 type _Frame = int | np.intp
 type _Transition = tuple[_Frame, _Frame, float, float]
+type _Plateaus = tuple[slice, slice]
 
 # Favor changes on short scales without losing context on longer ones.
 _CONTRAST_WEIGHTS = ((1, 0.32), (4, 0.30), (8, 0.19), (16, 0.12), (32, 0.07))
@@ -25,6 +27,11 @@ _BEAT_EPSILON = 1e-8
 _MIN_PLATEAU_FRACTION = 0.64
 _MIN_RELATIVE_SPAN = 3.0
 _GLOBAL_PERCENTILE = 60
+# Limit a single second's influence to 0.6 levels while retaining short drops.
+_PEAK_SECONDS = 15
+# Fixed across sessions and batches so the sorting score is comparable between files.
+_REFERENCE_LUFS = -8.742
+_COMPENSATION = 0.35
 
 
 def _window(x: FeatureArray, frames: FeatureArray) -> FeatureArray:
@@ -38,10 +45,8 @@ def _window(x: FeatureArray, frames: FeatureArray) -> FeatureArray:
     return (integral[right] - integral[left]) / (count if x.ndim == 1 else count[:, None])
 
 
-def _features(
-    power: AudioArray, onset: FeatureArray, chroma: FeatureArray, frames: FeatureArray
-) -> tuple[FeatureArray, FeatureArray, FeatureArray, FeatureArray]:
-    """Estimate one-beat, four-beat and fast energy, plus rhythmic activity."""
+def feature_columns(power: AudioArray, onset: FeatureArray, chroma: FeatureArray) -> FeatureArray:
+    """Collect per-frame terms before averaging over the local acoustic windows."""
     # Fixed dB reference for inter-track comparisons. Compress sub-band ratios
     # to avoid magnifying a near-zero noise floor during quiet passages.
     full = power.sum(axis=1)
@@ -51,7 +56,7 @@ def _features(
         -(chroma * np.log2(np.maximum(1e-8, chroma))).sum(axis=1) / np.log2(12), dtype=np.float64
     )
     density = np.interp(np.arange(len(power)) / FPS, np.arange(len(chroma)) / CHROMA_FPS, entropy)
-    features = np.asarray(
+    return np.asarray(
         np.column_stack(
             (
                 full,
@@ -67,36 +72,91 @@ def _features(
         dtype=np.float64,
     )
 
-    def measure(width: FeatureArray) -> tuple[FeatureArray, FeatureArray]:
-        total, sub, bass, high, attacks, flux, harmony, amp = _window(features, width).T
-        total = np.maximum(total, 1e-10)
-        loud = 10 * np.log10(total)
 
-        def band(value: FeatureArray) -> FeatureArray:
-            return 10 * np.log10(np.clip(value / total, 0.002, 1))
+@dataclass(frozen=True, slots=True, eq=False)
+class WindowTerms:
+    """Separate the weighted terms so a comparison can reuse the same measurements."""
 
-        dynamics = np.clip(1 - amp / np.sqrt(total), 0, 1)
-        activity = np.clip((flux * 1.35 + attacks * 2.5) * 100, 0, 100)
-        # Fixed calibration relative to -13 dB total, -6 dB sub, -3 dB bass
-        # and -10 dB high-frequency share. The remaining terms are unitless.
+    loud_db: FeatureArray
+    sub: FeatureArray
+    bass: FeatureArray
+    high: FeatureArray
+    dynamics: FeatureArray
+    harmony: FeatureArray
+    onset: FeatureArray
+    kick: FeatureArray
+
+    def with_gain(self, gain_db: float) -> "WindowTerms":
+        """Offset the absolute term before clipping, leaving the power floor silent."""
+        if gain_db == 0:
+            return self
+        db = self.loud_db
+        return replace(self, loud_db=np.where(db <= -100, db, db + gain_db))
+
+    def activity(self) -> FeatureArray:
+        return np.clip((self.onset + self.kick) * 100, 0, 100)
+
+    def score(self) -> tuple[FeatureArray, FeatureArray]:
+        activity = self.activity()
         level = (
             5.8
-            + 0.25 * (loud + 13)
-            + 0.09 * (band(sub) + 6)
-            + 0.085 * (band(bass) + 3)
-            + 0.05 * (band(high) + 10)
-            + 0.7 * dynamics
-            + 0.35 * (harmony - 0.5)
+            + 0.25 * (self.loud_db + 13)
+            + self.sub
+            + self.bass
+            + self.high
+            + self.dynamics
+            + self.harmony
             + 0.018 * activity
         )
         # Leave headroom for exceptionally dense tracks. The same affine
         # scaling applies to quiet and loud recordings, including transitions.
         return np.clip(1 + 0.81 * (level - 1), 1, 10), activity
 
-    one, activity = measure(frames)
-    four, smooth_activity = measure(frames * 4)
-    fast, _ = measure(np.full(len(frames), FPS * _FAST_WINDOW_S))
-    return one, four, fast, 0.55 * activity + 0.45 * smooth_activity
+
+def window_terms(features: FeatureArray, width: FeatureArray) -> WindowTerms:
+    """Measure absolute dB, weighted spectral shares and unclipped activity terms."""
+    total, sub, bass, high, attacks, flux, harmony, amp = _window(features, width).T
+    total = np.maximum(total, 1e-10)
+
+    def band(value: FeatureArray) -> FeatureArray:
+        return 10 * np.log10(np.clip(value / total, 0.002, 1))
+
+    # Fixed calibration relative to -13 dB total, -6 dB sub, -3 dB bass
+    # and -10 dB high-frequency share. The remaining terms are unitless.
+    return WindowTerms(
+        10 * np.log10(total),
+        0.09 * (band(sub) + 6),
+        0.085 * (band(bass) + 3),
+        0.05 * (band(high) + 10),
+        0.7 * np.clip(1 - amp / np.sqrt(total), 0, 1),
+        0.35 * (harmony - 0.5),
+        flux * 1.35,
+        attacks * 2.5,
+    )
+
+
+def _track_level(levels: FeatureArray) -> float:
+    return round(_calibrate(float(np.percentile(levels, _GLOBAL_PERCENTILE))), 2)
+
+
+def _features(
+    power: AudioArray,
+    onset: FeatureArray,
+    chroma: FeatureArray,
+    frames: FeatureArray,
+    integrated_lufs: float | None,
+) -> tuple[FeatureArray, FeatureArray, FeatureArray, FeatureArray, float]:
+    """Share long-window measurements between the original and sorting scores."""
+    features = feature_columns(power, onset, chroma)
+    one, activity = window_terms(features, frames).score()
+    long = window_terms(features, frames * 4)
+    four, smooth_activity = long.score()
+    normalized = four
+    if integrated_lufs is not None and isfinite(integrated_lufs):
+        gain_db = _COMPENSATION * (_REFERENCE_LUFS - integrated_lufs)
+        normalized, _ = long.with_gain(gain_db).score()
+    fast, _ = window_terms(features, np.full(len(frames), FPS * _FAST_WINDOW_S)).score()
+    return one, four, fast, 0.55 * activity + 0.45 * smooth_activity, _track_level(normalized)
 
 
 def _contrast(y: FeatureArray, frames: FeatureArray) -> FeatureArray:
@@ -146,14 +206,15 @@ def _short_ramp(
 
 def _transition(
     y: FeatureArray, fast: FeatureArray, lo: _Frame, k: _Frame, hi: _Frame, beat: float, sign: int
-) -> _Transition | None:
+) -> tuple[_Transition, _Plateaus] | None:
     """Fit either a ramp or a sharp edge between neighboring plateaus."""
     # Fit the middle of the rise/fall using the local plateaus. With a clear
     # short edge, use the fast signal for timing instead of the beat average.
-    left = y[lo:k]
-    right = y[k:hi]
-    before = np.median(left[: max(1, int(0.65 * len(left)))])
-    after = np.median(right[-max(1, int(0.65 * len(right))) :])
+    # Retain exact source intervals for projecting scores after detection.
+    left = slice(lo, lo + max(1, int(0.65 * int(k - lo))))
+    right = slice(hi - max(1, int(0.65 * int(hi - k))), hi)
+    before = np.median(y[left])
+    after = np.median(y[right])
     diff = after - before
     if diff * sign < 0.05:
         return None
@@ -195,7 +256,7 @@ def _transition(
         ramp = _short_ramp(fast, lo, hi, center, beat, sign, float(diff))
         if ramp is not None:
             start, end = ramp
-    return start, end, round(float(before), 3), round(float(after), 3)
+    return (start, end, round(float(before), 3), round(float(after), 3)), (left, right)
 
 
 def _refine_edge(edge: int, sign: int, power: AudioArray) -> int:
@@ -256,11 +317,11 @@ def _candidates(
     fast_level: FeatureArray,
     frames: FeatureArray,
     power: AudioArray | None,
-) -> list[_Transition]:
+) -> list[tuple[_Transition, _Plateaus]]:
     """Keep smaller reversals for measuring the duration of larger changes."""
     peaks = _peak_positions(y, frames)
     integral = np.r_[0.0, np.cumsum(fast_level)]
-    candidates: list[_Transition] = []
+    candidates: list[tuple[_Transition, _Plateaus]] = []
     for i, (k, sign) in enumerate(peaks):
         beat = frames[k]
         reach = round(beat * 14)
@@ -268,8 +329,9 @@ def _candidates(
         hi = min(len(y), k + reach, (peaks[i + 1][0] + k) // 2 if i + 1 < len(peaks) else len(y))
         if min(k - lo, hi - k) < beat * 0.42:
             continue
-        change = _transition(y, integral, lo, k, hi, beat, sign)
-        if change is not None:
+        fit = _transition(y, integral, lo, k, hi, beat, sign)
+        if fit is not None:
+            change, plateaus = fit
             if power is not None:
                 a, b, before, after = change
                 edge = a if a == b else None
@@ -278,7 +340,7 @@ def _candidates(
                 if edge is not None:
                     edge = _refine_edge(int(edge), sign, power)
                     change = (edge, edge, before, after)
-            candidates.append(change)
+            candidates.append((change, plateaus))
 
     return candidates
 
@@ -316,11 +378,27 @@ def detect_changes(
     tuple of Change
         Transitions in source seconds ordered by start time.
     """
+    return tuple(
+        event
+        for event, _ in _detect(level, fast_level, frames, duration, settings, power, beat_frames)
+    )
+
+
+def _detect(
+    level: FeatureArray,
+    fast_level: FeatureArray,
+    frames: FeatureArray,
+    duration: float,
+    settings: Settings,
+    power: AudioArray | None,
+    beat_frames: FeatureArray | None,
+) -> tuple[tuple[Change, _Plateaus], ...]:
+    """Keep accepted measurements with the regions used to estimate their endpoints."""
     if len(level) < FPS // 2:
         return ()
     y = ndimage.gaussian_filter1d(level, 3)
     candidates = _candidates(y, fast_level, frames, power)
-    events: list[Change] = []
+    events: list[tuple[Change, _Plateaus]] = []
     # Measure how long a change survives until a reversal. Reject BOTH edges
     # of a transient shorter than the minimum duration.
     # Search for stable plateaus on the acoustic window grid. Apply explicit
@@ -333,10 +411,10 @@ def detect_changes(
         beat_clock = np.asarray(np.r_[0.0, np.cumsum(1 / beat_frames)], dtype=np.float64)
     # The final frame can cover a fraction of a beat up to the decoded end.
     final_beat = beat_clock[-2] + (duration * FPS - (len(y) - 1)) / beat_frames[-1]
-    for i, (a, b, before, after) in enumerate(candidates):
+    for i, ((a, b, before, after), plateaus) in enumerate(candidates):
         if abs(after - before) < settings.min_change - 1e-8:
             continue
-        if events and events[-1].end_s > a / FPS:
+        if events and events[-1][0].end_s > a / FPS:
             continue
         delta = round(after - before, 3)
         sign = np.sign(delta)
@@ -344,12 +422,12 @@ def detect_changes(
         # A nearby reverse edge defines the effective hold more accurately than
         # threshold crossings on the smoothed curve.
         end = len(y)
-        for c, _, prev, nxt in candidates[i + 1 :]:
+        for (c, _, prev, nxt), _ in candidates[i + 1 :]:
             if (nxt - midpoint) * sign <= 0 and (nxt - prev) * sign < 0:
                 end = c
                 break
         if i:
-            _, last_end, prev, nxt = candidates[i - 1]
+            (_, last_end, prev, nxt), _ = candidates[i - 1]
             if (
                 (nxt - prev) * sign < 0
                 and (prev - midpoint) * sign >= 0
@@ -382,22 +460,21 @@ def detect_changes(
         if held < settings.min_beats - _BEAT_EPSILON:
             continue
         width = (b - a) / FPS
-        events.append(
-            Change(
-                time=(a + b) / (2 * FPS),
-                start_s=a / FPS,
-                end_s=b / FPS,
-                duration_s=width,
-                effect_s=round(end_s - b / FPS, 3),
-                before=before,
-                after=after,
-                delta=delta,
-                direction="up" if delta > 0 else "down",
-                kind="ramp" if width else "step",
-                persistent=bool(held >= settings.persistent_beats - _BEAT_EPSILON),
-                rate_per_s=round(delta / width, 3) if width else None,
-            )
+        event = Change(
+            time=(a + b) / (2 * FPS),
+            start_s=a / FPS,
+            end_s=b / FPS,
+            duration_s=width,
+            effect_s=round(end_s - b / FPS, 3),
+            before=before,
+            after=after,
+            delta=delta,
+            direction="up" if delta > 0 else "down",
+            kind="ramp" if width else "step",
+            persistent=bool(held >= settings.persistent_beats - _BEAT_EPSILON),
+            rate_per_s=round(delta / width, 3) if width else None,
         )
+        events.append((event, plateaus))
     return tuple(events)
 
 
@@ -407,9 +484,15 @@ def _calibrate(level: float) -> float:
     return min(10.0, level + 0.7 * max(0.0, level - 6.0))
 
 
-def _project_change(event: Change, center: float, span: float) -> Change:
-    before = round(_calibrate(event.before), 3)
-    after = round(_calibrate(event.after), 3)
+def _project_change(
+    event: Change, center: float, span: float, plateaus: _Plateaus, adjusted: FeatureArray | None
+) -> Change:
+    before, after = event.before, event.after
+    if adjusted is not None:
+        before = round(float(np.median(adjusted[plateaus[0]])), 3)
+        after = round(float(np.median(adjusted[plateaus[1]])), 3)
+    before = round(_calibrate(before), 3)
+    after = round(_calibrate(after), 3)
     delta = round(after - before, 3)
     # Preserve the direction and time of a detected change even if both
     # endpoints reach the ceiling. Lighting filters out zero-stage changes.
@@ -477,6 +560,7 @@ class EnergyWindows:
     four: FeatureArray
     fast: FeatureArray
     activity: FeatureArray
+    normalized_level: float
 
 
 def energy_windows(
@@ -486,6 +570,8 @@ def energy_windows(
     periods: FeatureArray,
     mode: WindowMode,
     window_beats: float,
+    *,
+    integrated_lufs: float | None = None,
 ) -> EnergyWindows:
     """Measure all energy scales once for the current meter and local tempo."""
     beat_frames = periods * FPS
@@ -500,18 +586,41 @@ def energy_windows(
         None if frames is beat_frames else beat_frames,
         mode,
         window_beats,
-        *_features(power, onset, chroma, frames),
+        *_features(power, onset, chroma, frames, integrated_lufs),
     )
 
 
+def _peak_passage(levels: FeatureArray, duration: float) -> tuple[float, float, float]:
+    """Find the earliest strongest sustained passage on the calibrated 10 ms grid."""
+    width = _PEAK_SECONDS * FPS
+    if duration <= _PEAK_SECONDS:
+        # A centered frame can land exactly at the exclusive end of the file.
+        count = int(np.ceil(duration * FPS - 1e-8))
+        return round(float(np.mean(levels[: max(1, count)])), 3), 0.0, duration
+
+    # Only complete half-open windows fit. Prefix sums keep this linear in track length.
+    count = int(duration * FPS + 1e-8)
+    prefix = np.r_[0.0, np.cumsum(levels[:count])]
+    means = (prefix[width:] - prefix[:-width]) / width
+    # Ignore tiny accumulation errors when two passages have the same intensity.
+    best = float(means.max())
+    start = int(np.argmax(means >= best - 1e-9))
+    return round(best, 3), start / FPS, min(duration, (start + width) / FPS)
+
+
 def summarize(
-    power: AudioArray, windows: EnergyWindows, duration: float, settings: Settings
+    power: AudioArray,
+    windows: EnergyWindows,
+    duration: float,
+    settings: Settings,
+    *,
+    scores: tuple[FeatureArray, FeatureArray] | None = None,
 ) -> Energy:
     """Detect changes and sample an overview from preserved full-resolution windows."""
     one, four, fast, activity = windows.one, windows.four, windows.fast, windows.activity
     frames, mode, window_beats = windows.frames, windows.mode, windows.beats
     level = 0.78 * one + 0.22 * four
-    changes = detect_changes(
+    changes = _detect(
         one,
         fast,
         frames,
@@ -524,27 +633,44 @@ def summarize(
     low, high = np.percentile(level, (5, 95))
     center = round(float((high + low) / 2), 3)
     span = round(max(_MIN_RELATIVE_SPAN, float(high - low)), 3)
+    # The control drives timing, activity and the relative scale. Only absolute
+    # scores and their trends use the alternative window levels.
+    adjusted = None
+    original = level
+    if scores is not None:
+        one, four = scores
+        level = 0.78 * one + 0.22 * four
+        adjusted = ndimage.gaussian_filter1d(one, 3)
     grid = np.arange(0.0, duration, settings.interval_s)
     samples = np.interp(grid, times, level)
+    reference = samples if scores is None else np.interp(grid, times, original)
     activity_samples = np.interp(grid, times, activity)
     flow = tuple(
         FlowPoint(
             time=round(float(t), 6),
             level=round(_calibrate(float(v)), 3),
-            relative=relative(round(float(v), 3), center, span),
+            relative=relative(round(float(r), 3), center, span),
             activity=round(float(h), 2),
         )
-        for t, v, h in zip(grid, samples, activity_samples, strict=True)
+        for t, v, r, h in zip(grid, samples, reference, activity_samples, strict=True)
     )
+    calibrated = np.minimum(10.0, level + 0.7 * np.maximum(0.0, level - 6.0))
+    peak, start, end = _peak_passage(calibrated, duration)
     return Energy(
-        global_level=round(_calibrate(float(np.percentile(four, _GLOBAL_PERCENTILE))), 2),
+        global_level=_track_level(four),
+        peak_level=peak,
+        peak_start_s=start,
+        peak_end_s=end,
+        normalized_level=windows.normalized_level,
         minimum=round(_calibrate(float(level.min())), 3),
         maximum=round(_calibrate(float(level.max())), 3),
         relative_center=center,
         relative_span=span,
         window_mode=mode,
-        trends=energy_trends(np.minimum(10.0, level + 0.7 * np.maximum(0.0, level - 6.0))),
+        trends=energy_trends(calibrated),
         window_beats=window_beats,
         flow=flow,
-        changes=tuple(_project_change(c, center, span) for c in changes),
+        changes=tuple(
+            _project_change(c, center, span, regions, adjusted) for c, regions in changes
+        ),
     )

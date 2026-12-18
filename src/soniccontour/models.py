@@ -246,6 +246,20 @@ class Energy(Model):
     """Global level, fine-resolution extrema, relative scale, overview and events."""
 
     global_level: Level
+    normalized_level: Level | None = Field(
+        default=None,
+        description="Loudness-compensated track energy for sorting (1–10). Older analyses may omit it.",
+    )
+    peak_level: Level | None = Field(
+        default=None,
+        description="Highest mean local energy over 15 seconds or the full shorter track (1–10).",
+    )
+    peak_start_s: Seconds | None = Field(
+        default=None, description="Start of the strongest passage in source seconds."
+    )
+    peak_end_s: Seconds | None = Field(
+        default=None, description="Exclusive end of the strongest passage in source seconds."
+    )
     minimum: Level
     maximum: Level
     relative_center: Level
@@ -295,6 +309,23 @@ def _current[T: (TempoSection, KeySection)](sections: tuple[T, ...], t: float) -
     return sections[max(0, index - 1)]
 
 
+class TrackSummary(Model):
+    """Compact catalog entry with main BPM, key, energy, duration and loudness.
+
+    Energy values use the original 1–10 scale. Duration is in seconds and
+    integrated loudness in LUFS. Missing estimates are represented by None.
+    """
+
+    bpm: float | None
+    key: str | None
+    camelot: str | None
+    energy: Level
+    normalized_energy: Level | None
+    peak_energy: Level | None
+    duration_s: Seconds
+    lufs: float | None
+
+
 class Track(Model):
     """Self-contained, immutable analysis in source seconds.
 
@@ -320,6 +351,43 @@ class Track(Model):
     bpm: Tempo
     key: Key
     energy: Energy
+
+    @model_validator(mode="after")
+    def _check_peak(self) -> Self:
+        level = self.energy.peak_level
+        start, end = self.energy.peak_start_s, self.energy.peak_end_s
+        if level is None and start is None and end is None:
+            return self
+        if level is None or start is None or end is None:
+            raise ValueError("A peak passage requires a level and both time boundaries.")
+        if not start < end <= self.file.duration_s:
+            raise ValueError("Peak passage must be within the recording.")
+        return self
+
+    def summary(self) -> TrackSummary:
+        """Read the catalog fields without reopening the audio file.
+
+        Returns
+        -------
+        TrackSummary
+            Main BPM (average if absent), musical and Camelot keys, energy
+            scores from 1 to 10, duration in seconds and loudness in LUFS.
+
+        Examples
+        --------
+        >>> entry = track.summary()
+        >>> print(entry.bpm, entry.key, entry.energy)
+        """
+        return TrackSummary(
+            bpm=self.bpm.main if self.bpm.main is not None else self.bpm.average,
+            key=self.key.name,
+            camelot=self.key.camelot,
+            energy=self.energy.global_level,
+            normalized_energy=self.energy.normalized_level,
+            peak_energy=self.energy.peak_level,
+            duration_s=self.file.duration_s,
+            lufs=self.file.integrated_lufs,
+        )
 
     def to_json(self, *, indent: int | None = None) -> str:
         """Serialize this analysis.

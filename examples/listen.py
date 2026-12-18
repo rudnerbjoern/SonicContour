@@ -15,17 +15,22 @@ from urllib.parse import parse_qs, urlsplit
 
 import numpy as np
 import soundfile as sf
+from pydantic import BaseModel, ConfigDict, Field
 
 from examples.generate_demo import write_demo
 from soniccontour import PreparedTrack, Settings, Track, lighting
-from soniccontour.analyzer import _prepare
+from soniccontour._experiment import Variant, score
+from soniccontour.analyzer import prepare_snapshot
 from soniccontour.audio import AudioArray
 
 _ASSETS = Path(__file__).with_name("listening")
 _ROUTES = {
     "/": ("index.html", "text/html"),
     "/app.css": ("app.css", "text/css"),
+    "/choreography.js": ("choreography.js", "text/javascript"),
+    "/stage.js": ("stage.js", "text/javascript"),
     "/app.js": ("app.js", "text/javascript"),
+    "/compare.js": ("compare.js", "text/javascript"),
 }
 _MAX_BYTES = 100 * 1024 * 1024
 _ANALYSIS_LOCK = threading.Lock()
@@ -64,6 +69,19 @@ def _curve(track: Track) -> list[tuple[float, float]]:
     return [(t, track.at(t).level) for t in sorted(times)]
 
 
+class _Snapshot(BaseModel):
+    """Match the client's baseline to the snapshot before scoring a variant."""
+
+    model_config = ConfigDict(extra="forbid", allow_inf_nan=False)
+    digest: str = Field(pattern=r"^[a-f0-9]{64}$")
+    settings: Settings
+    hysteresis: float = Field(ge=0, lt=0.5)
+
+
+class _Comparison(_Snapshot):
+    variant: Variant
+
+
 class _Session:
     """Keep the most recent feature snapshot and peaks for this server only."""
 
@@ -71,29 +89,62 @@ class _Session:
         self._source: tuple[str, str] | None = None
         self._prepared: PreparedTrack | None = None
         self._peaks: list[float] = []
+        self._control: Track | None = None
+        self._hysteresis = 0.2
 
-    def review(self, path: Path, settings: Settings, hysteresis: float) -> bytes:
+    def projection(self, request: _Snapshot) -> bytes | None:
+        control = self._control
+        if (
+            control is None
+            or self._prepared is None
+            or self._source is None
+            or request.digest != self._source[0]
+            or request.settings != control.settings
+            or request.hysteresis != self._hysteresis
+        ):
+            return None
+        if not isinstance(request, _Comparison):
+            return lighting(control, hysteresis=self._hysteresis).model_dump_json().encode()
+
+        from examples.calibration_metrics import compare
+
+        candidate, diagnostics = score(self._prepared, control.settings, request.variant)
+        data = {
+            "track": candidate.model_dump(mode="json"),
+            "lighting": lighting(candidate, hysteresis=self._hysteresis).model_dump(mode="json"),
+            "curve": _curve(candidate),
+            "diagnostics": diagnostics,
+            "metrics": compare(control, candidate, self._hysteresis),
+        }
+        return json.dumps(data, allow_nan=False, separators=(",", ":")).encode()
+
+    def review(self, path: Path, settings: Settings, hysteresis: float | None) -> bytes:
         started = time.perf_counter()
         with path.open("rb") as stream:
             digest = hashlib.file_digest(stream, "sha256").hexdigest()
         source = (digest, path.name)
         if self._prepared is None or self._source != source:
             peaks: list[float] = []
-            self._prepared = _prepare(
+            self._prepared = prepare_snapshot(
                 path, settings, parallel=True, on_audio=lambda data: peaks.extend(_waveform(data))
             )
             self._peaks = peaks
             self._source = source
+        self._control = None
         track = self._prepared.analyze(settings)
+        self._control = track
+        self._hysteresis = 0.2 if hysteresis is None else hysteresis
         elapsed = time.perf_counter() - started
         data = {
             "track": track.model_dump(mode="json"),
-            "lighting": lighting(track, hysteresis=hysteresis).model_dump(mode="json"),
+            "summary": track.summary().model_dump(mode="json"),
             "seconds": round(elapsed, 3),
             "digest": digest,
             "waveform": self._peaks,
             "curve": _curve(track),
         }
+        if hysteresis is not None:
+            data["lighting"] = lighting(track, hysteresis=hysteresis).model_dump(mode="json")
         return json.dumps(data, allow_nan=False, separators=(",", ":")).encode()
 
 
@@ -140,13 +191,43 @@ class _Handler(BaseHTTPRequestHandler):
         else:
             self.send_error(HTTPStatus.NOT_FOUND)
 
+    def _project(self) -> None:
+        """Derive lighting or an A/B candidate from the current snapshot."""
+        assert isinstance(self.server, _Server)
+        try:
+            self.connection.settimeout(30)
+            size = int(self.headers.get("Content-Length", "0"))
+            if not 0 < size <= 8192:
+                raise ValueError
+            model = _Comparison if self.path == "/compare" else _Snapshot
+            request = model.model_validate_json(self.rfile.read(size))
+        except (ValueError, OSError):
+            self._reply(b"Invalid snapshot settings.", "text/plain", 400)
+            return
+        if not _ANALYSIS_LOCK.acquire(blocking=False):
+            self._reply(b"Another analysis is running.", "text/plain", 409)
+            return
+        try:
+            result = self.server.session.projection(request)
+        finally:
+            _ANALYSIS_LOCK.release()
+        if result is None:
+            self._reply(b"Recording or settings changed. Reanalyze first.", "text/plain", 409)
+        else:
+            self._reply(result, "application/json")
+
     def do_POST(self) -> None:
+        projection = self.path in {"/compare", "/lighting"}
         if (
             self.headers.get("Host") != self._host
             or self.headers.get("Origin") != f"http://{self._host}"
-            or self.headers.get_content_type() != "audio/mpeg"
+            or self.headers.get_content_type()
+            != ("application/json" if projection else "audio/mpeg")
         ):
             self.send_error(HTTPStatus.FORBIDDEN)
+            return
+        if projection:
+            self._project()
             return
         target = urlsplit(self.path)
         if target.path != "/analyze":
@@ -155,8 +236,8 @@ class _Handler(BaseHTTPRequestHandler):
         try:
             length = int(self.headers.get("Content-Length", "0"))
             params = _query(target.query)
-            hysteresis = float(params.pop("hysteresis", "0.2"))
-            if not 0 <= hysteresis < 0.5:
+            hysteresis = float(params.pop("hysteresis")) if "hysteresis" in params else None
+            if hysteresis is not None and not 0 <= hysteresis < 0.5:
                 raise ValueError
             settings = Settings.model_validate(params)
         except ValueError:

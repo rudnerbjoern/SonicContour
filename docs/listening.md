@@ -1,6 +1,9 @@
 # Listening room
 
-Use the browser to audition energy changes and compare them with your own marks.
+Open an MP3 to check BPM, key and energy in your browser. The room starts in
+**Detailed analysis**. Use **Save summary** for the [eight catalog fields](json.md#track-summary)
+or **Save analysis** for the full recording timeline. Both downloads leave
+the MP3 untouched.
 Start in the project root after [setting up the environment](../README.md#try-it-locally).
 
 ```sh
@@ -12,6 +15,9 @@ browser. Use `--no-browser` to open the URL yourself or `--port 8765` to choose
 a local port. Stop the server with Ctrl+C. This optional example ships in the
 source archive. It requires a checkout or extracted source and a browser with
 MP3 support.
+
+For a [blind comparison of energy estimates](calibration.md), enable **A/B review**
+on the demo before opening a fresh recording. Save those ratings separately from marks.
 
 ## Try the demo
 
@@ -25,8 +31,53 @@ MP3 support.
    follow your annotations in **My marks**, long movements in **Trends** and detected events elsewhere.
 4. Toggle **Detected changes** to hide the event flags. Green flags indicate rises,
    coral flags indicate falls and gold flags show your marks. Shading spans ramps.
-5. Turn on **Light preview** for a simple illustration of how the current level
-   could drive beam width, brightness and color. The preview sends no DMX commands.
+5. Turn on **Light preview** above the waveform. The virtual stage opens
+   below the player. At **8.16 s**, watch the beams narrow and the LED bars
+   contract toward the center. At **10.17 s**, the wash opens and the floor
+   beams cross. Blue and amber panels mark the two edges of the break.
+
+## Virtual stage
+
+Open an MP3 and enable **Light preview**. Pause on a change or drag the
+playhead back to repeat a passage. The stage always follows the source
+position, even during a passage loop. In A/B review it follows the selected
+preview after you lock your ratings. Blind listening hides the stage.
+
+| Group | What to look for |
+| --- | --- |
+| PARs | The overhead wash opens and brightens with the local lighting level. A brief one-level return can leave it unchanged. |
+| LED bars | The row across the back follows rhythmic activity. Compare a sustained note and a drum pattern at the same energy. |
+| Moving heads | Four floor beams fan out on a build and narrow as energy falls. Their travel follows activity. |
+| Mirror-ball spots | **Auto** favors sustained quiet scenes. Use **On** for a disco passage at any level or **Off** to remove the reflections. |
+| Strobes | Two panels hold the color of each strong step for one second, then fade over 0.6 seconds. Pause on the cue to inspect it. |
+
+Beside each switch, a percentage shows the current preview control.
+Read the values as wash spread for PARs, rhythmic activity for LED bars,
+motion intensity for moving heads, accent strength for strobes and spot
+intensity for the mirror ball. Hover over a value for its meaning. Arrows
+mark rising and falling accents. Disabled groups show 0%. The mirror-ball
+value follows the selected override. These are relative preview values,
+independent of any DMX channel numbering.
+
+Uncheck a group to isolate the others. The stage header names the palette,
+current movement and rhythmic activity. **Hold** keeps the scene while the
+pattern can still move. **Build** and **Ease** follow energy ramps and trends.
+**Rise** and **Fall** take priority on detected steps of at least two levels.
+Even within one palette, a fall pulls the wash and LED bars inward and a
+rise opens them across the stage. A build spreads the beams progressively.
+The header shows the detected endpoints, for example **Build 5 → 7**.
+Activity sets a continuous animation speed. It does not identify individual
+beats. The browser's reduced-motion preference freezes the chase and pan.
+
+To try the [electronic preset](integrations/lighting-presets-v1.md), use the
+default detection settings with **Lighting hysteresis** at **0.30** and
+select **Reanalyze**. Compare **0.20** for more response or **0.35** for
+steadier levels. The preview leaves the applied settings alone.
+
+The [stage design](integrations/lighting-plan-v1.md) runs locally and uses
+the lighting timeline in either display mode. Fixture switches affect only
+this view. Both JSON exports keep their existing formats. The preview has
+no DMX or OSC output.
 
 ## Listen to long changes
 
@@ -51,20 +102,35 @@ the faster count.
 
 ## Choose the energy display
 
-**Lighting levels** is the default. The green staircase shows the held integer
+**Peak** shows the average intensity of the strongest 15 seconds or the
+entire recording if shorter. Select the time range to jump to the beginning
+of the passage. This preserves the current play or pause state. Blind
+listening and A/B reviews hide the value and the jump button.
+
+**Track energy** shows the original global value. **Normalized** shows the
+[loudness-compensated score](algorithms.md#sorting-by-energy) for comparing
+recordings. It has no effect on the light preview. Both values use whole
+numbers in the lighting view and two decimal places in the detailed view.
+The sorting score stays hidden during blind listening and A/B reviews.
+
+Select **Lighting levels** to switch to the optional lighting view.
+The green staircase shows the held integer
 level from 1 to 10. The global level, current level, event endpoints and changes
 use integers too. The global level summarizes the entire recording, so it can
 differ from the current level. **Detailed analysis** shows the continuous curve
 and fractional values. Switching views keeps the position and listening marks.
 
-Set **Lighting hysteresis** and click **Reanalyze**. At the default 0.2, level 6
+**Lighting levels** and **Light preview** reveal the lighting controls.
+The first request reuses the loaded analysis. The optional **A/B review**
+also requests these levels to compare lighting timing. To adjust the
+response, set **Lighting hysteresis** and click **Reanalyze**. At the default 0.2, level 6
 rises to 7 at 6.7 and level 7 falls to 6 at 6.3. Set 0 for ordinary rounding.
 The screen accepts 0 to 0.49 in 0.01 increments. The light preview uses the
 integer levels in either view. **Save lighting** exports the applied settings
 and [lighting timeline](json.md#lighting-format). **Save analysis** always
 exports the full analysis.
 
-The event list, preview and comparison follow the selected view. A transition
+The event list, audio preview and comparison follow the selected view. A transition
 with no change of stage is omitted from the lighting list. Use **Detailed
 analysis** when scoring the detector itself.
 
@@ -98,6 +164,14 @@ Review nearby events by ear, especially when working with an incomplete set of
 marks. The counts describe the entire recording.
 
 ## Tune the detector
+
+Start with the [lighting presets](integrations/lighting-presets-v1.md) to
+compare three switching margins at the same musical cues.
+
+Hover over a setting label, focus its **i** button with Tab or tap it to see
+what lower and higher values do. Press Escape to close the hint. The five
+hints cover fixed BPM, minimum change, minimum beats, persistence and lighting
+hysteresis.
 
 Change the minimum level difference, minimum hold in beats or persistence
 threshold, then select **Reanalyze**. Playback pauses while the app processes

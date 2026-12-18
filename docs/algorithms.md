@@ -74,6 +74,46 @@ Take the median calibrated level in each complete second and apply a seven-secon
 
 Trends summarize a sustained direction. A short change can occur inside one. The trend pass leaves the original levels, transition times and lighting stages intact. Changing `interval_s` only changes the overview resolution.
 
+### Peak energy
+
+`energy.peak_level` measures the strongest sustained passage. Average the
+calibrated local levels over 15 seconds, moving the window every 10 ms.
+Select the highest mean before rounding it to three decimal places. For
+equal means, keep the first passage. The start is inclusive and the end
+exclusive, both in source seconds. Shorter recordings use every frame
+starting before the end of the recording.
+
+A single second at level 10 surrounded by level 1 can raise the mean by
+at most 0.6 levels. A continuous 15-second drop can fill the window.
+A longer window gives more weight to extended plateaus. This choice is
+a practical compromise for browsing music.
+
+The score uses the same local contour as the trend analysis. It is
+independent of the exported overview interval, event thresholds and
+loudness compensation. `energy.maximum` describes a single peak on that
+contour. `file.peak_dbfs` measures the largest decoded audio sample.
+
+### Sorting by energy
+
+`energy.normalized_level` is a second track-wide estimate on the 1–10 scale.
+It reduces the effect of mastering level when comparing recordings. Every
+analysis uses the same fixed reference, including batch and cached analyses.
+
+```text
+offset_db = 0.35 × (−8.742 − integrated_lufs)
+```
+
+Add this offset to the absolute loudness term in each long window before
+scoring and clipping. A recording 5 LU below the reference receives +1.75 dB
+in that term. Leave silent windows at the floor. If integrated loudness is
+unavailable, use zero correction. Apply the same 60th percentile and output
+curve as for `global_level`. The two scores can differ even after rounding.
+
+The correction affects only the sorting score. Local minima, maxima and
+lighting describe the source as recorded. A quiet recording can therefore
+have a sorting score above its local peak. The audio and playback volume
+are unchanged.
+
 ## Transition detection
 
 1. Compare mean levels on either side of each candidate time on the smoothed short-window contour. Combine contrasts across 1, 4, 8, 16 and 32 short windows with weights 0.32, 0.30, 0.19, 0.12 and 0.07 respectively.

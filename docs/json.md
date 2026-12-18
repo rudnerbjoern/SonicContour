@@ -10,9 +10,30 @@ The CLI writes one UTF-8 JSON document per successful analysis. Export the schem
 
 Earlier 1.0 files remain readable. Loading a saved result preserves its original energy levels. Reanalyze the recording to apply the updated calibration and tempo selection. New optional fields may require an updated reader if a consumer rejects unknown keys.
 
+## Track summary
+
+Use `soniccontour song.mp3 --summary` or `track.summary()` for a compact
+catalog entry. Export its schema with `soniccontour --summary --schema`.
+All eight keys are present. Unavailable measurements are `null`.
+
+| Field | Source in a full analysis |
+| --- | --- |
+| `bpm` | `bpm.main`, falling back to `bpm.average` |
+| `key` | `key.name`, including major or minor |
+| `camelot` | `key.camelot` |
+| `energy` | `energy.global_level`, whole-track intensity from 1 to 10 |
+| `normalized_energy` | `energy.normalized_level`, sorting score from 1 to 10 |
+| `peak_energy` | `energy.peak_level`, strongest passage from 1 to 10 |
+| `duration_s` | `file.duration_s`, seconds |
+| `lufs` | `file.integrated_lufs`, integrated loudness in LUFS |
+
+A summary preserves analysis precision. Use the complete `Track` JSON for
+playback queries, detailed transitions and optional lighting calculations.
+Batch summaries use the same path and error handling as full analyses.
+
 ## Lighting format
 
-The optional export has `format` set to `soniccontour-lighting-v1`. Its `file`,
+The optional lighting export has `format` set to `soniccontour-lighting-v1`. Its `file`,
 `settings`, `bpm` and `key` come from the standard analysis. The top-level
 `hysteresis` stores the margin. `energy` contains integer `global_level`,
 `minimum` and `maximum`, plus `flow` and `changes`. The global summary rounds
@@ -79,7 +100,10 @@ The `quality` fields in `bpm` and `key` range from 0 to 1. [Analysis methods](al
 
 | Field | Interpretation |
 | --- | --- |
-| `global_level` | Track-wide estimate on the common 1–10 scale |
+| `global_level` | Original track-wide estimate on the 1–10 scale |
+| `peak_level` | [Highest mean local energy](algorithms.md#peak-energy) over 15 seconds on the 1–10 scale. Shorter recordings use their full duration. |
+| `peak_start_s`, `peak_end_s` | Earliest strongest passage in source seconds, including the start and excluding the end. Older results may omit all three peak fields. |
+| `normalized_level` | [Loudness-compensated sorting score](algorithms.md#sorting-by-energy) from 1 to 10. Can exceed the local maximum. Equals `global_level` without a loudness measurement. Older results may omit it. |
 | `minimum`, `maximum` | Lowest and highest detailed local levels before sampling the overview |
 | `relative_center`, `relative_span` | Center and span on the detector scale before absolute calibration |
 | `window_beats` | Beats per short energy window in metered sections. Older results default to 1. A value of 2 groups double-time beats in pairs. |

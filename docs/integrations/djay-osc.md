@@ -2,6 +2,9 @@
 
 A lighting controller can use SonicContour to decide **what to prepare** and djay to decide **when to play it**. Keep the saved analysis in memory and query it with each new source position. The controller applies faders and other live controls before choosing a scene.
 
+Use the [lighting presets and rehearsal guide](lighting-presets-v1.md) to reduce
+rapid stage reversals and keep important changes on the beat.
+
 ## How the signals reach the lights
 
 ```mermaid

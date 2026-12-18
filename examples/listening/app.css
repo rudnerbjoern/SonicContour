@@ -49,6 +49,9 @@ dd { font-weight: 600; font-size: 19px }
 #global, .up, .live { color: var(--mint) }
 #otherBpm { color: var(--dim); font-size: 12px; font-weight: 400; max-width: 16ch }
 #stats { flex-wrap: wrap; max-width: 100% }
+#peakLevel { color: var(--gold) }
+#peakJump { font-size: 12px; color: var(--mint); background: transparent; padding: 2px 0; border: 0 }
+#peakJump:hover { text-decoration: underline }
 .down { color: var(--coral) }
 .legend, .gold { color: var(--gold) }
 .legend::before { content: '⚑ '; font-size: 15px }
@@ -89,13 +92,50 @@ kbd { font: 11px monospace; color: var(--gold); padding-left: 5px }
 .entry .details { flex: 1; min-width: 145px }
 .entry input[type=number] { width: 92px }
 .entry strong { font-weight: 600 }
-.settings, .scene { padding: 18px 20px }
-.settings label { display: flex; justify-content: space-between; align-items: center; gap: 8px; color: #ced4e1; margin: 8px 0; font-size: 13px }
+.settings { padding: 18px 20px }
+.panel.settings { overflow: visible }
+.setting-name { display: flex; align-items: center; gap: 5px }
+.setting-name label { cursor: help }
+.settings .help-toggle {
+  flex: none; padding: 0; width: 20px; height: 20px; border-radius: 50%;
+  font: 600 12px Georgia, serif; color: var(--mint); background: transparent;
+}
+.settings .help-toggle[aria-expanded=true] { border-color: var(--mint) }
+.setting-tip {
+  position: absolute; z-index: 4; left: 0; bottom: calc(100% + 4px);
+  width: min(100%, 340px); padding: 10px 12px; line-height: 1.45;
+  background: #222c3b; color: #f0f5ff; border: 1px solid #53677d;
+  border-radius: 8px; box-shadow: 0 6px 24px #0006; pointer-events: none;
+}
+.setting-tip.below { top: calc(100% + 4px); bottom: auto }
+.setting { position: relative; display: flex; justify-content: space-between; align-items: center; gap: 8px; color: #ced4e1; margin: 8px 0; font-size: 13px }
 .settings input { width: 82px; padding: 5px 8px; background: var(--bg) }
 .settings button { flex: 1; padding-inline: 8px }
+#run { width: 100% }
+.exports { margin-top: 10px }
+#exportLights { width: 100%; margin-top: 10px }
 #analysisTime { margin: 14px 0; font-size: 12px }
-.scene { margin-top: 12px }
-#stage { width: 100%; display: block; margin-top: 12px; border-radius: 7px }
+.scene { margin-top: 16px }
+.stageTitle, #fixtures { padding: 11px 20px; flex-wrap: wrap; gap: 10px 24px }
+#stageStatus { font-size: 13px; font-variant-numeric: tabular-nums; color: var(--mint); margin-left: auto }
+#stage { width: 100%; height: clamp(185px, 26vw, 325px); display: block }
+#fixtures { margin: 0; border: 0; min-width: 0; font-size: 13px; justify-content: space-between }
+#fixtures legend, .fixtureLevel span { position: absolute; width: 1px; overflow: hidden; clip-path: inset(50%) }
+.fixtureLevel {
+  flex: none; width: 48px; padding: 3px 0; border-radius: 6px; background: #203331;
+  color: var(--mint); font-size: 12px; font-variant-numeric: tabular-nums; text-align: center;
+}
+#strobesLevel { width: 60px }
+.fixtureLevel.idle { color: var(--dim); background: #262b36 }
+#fixtures .check { white-space: nowrap }
+#fixtures select { padding: 5px 9px }
+@media (max-width: 620px) {
+  .stageTitle, #fixtures { padding: 10px 12px; gap: 8px 14px }
+  #stageStatus { flex-basis: 100%; margin-left: 0 }
+  #fixtures { justify-content: flex-start }
+  #stage { height: 48vw }
+}
+
 footer { text-align: center; margin: 24px auto; font-size: 12px; line-height: 1.8 }
 #status { padding: 14px; margin-top: 20px; background: #252a33; border-radius: 8px; color: white }
 #status:empty, #drop { display: none }
@@ -123,4 +163,41 @@ footer { text-align: center; margin: 24px auto; font-size: 12px; line-height: 1.
   .transport { gap: 4px }
   #forecast { width: 100% }
   #plot { height: 204px }
+}
+
+/* The review uses the same transport, chart and light preview for A and B. */
+#workspace #abToggle { font-size: 13px; padding: 5px 10px }
+#abToggle[aria-expanded=true], #abPanel button[aria-pressed=true] {
+  background: #193832; border-color: var(--mint); color: var(--mint);
+}
+#abPanel {
+  margin-bottom: 14px; padding: 12px 20px; border-color: #3a5657;
+  font-size: 13px; font-variant-numeric: tabular-nums;
+}
+#abPanel .row { flex-wrap: wrap; gap: 8px 12px }
+#abBlind, #abPreview, #abResults { display: grid; gap: 10px; margin-top: 10px }
+#abPanel .abHead { padding-bottom: 10px; border-bottom: 1px solid var(--border) }
+#abPhase { color: var(--mint); font-weight: 650; font-size: 15px }
+#abPanel label, #abConfig, #abStatus { color: var(--dim) }
+#abStatus.gold { color: var(--gold) }
+#abPanel button, #abPanel input:not([type=checkbox]) { font-size: 12px; padding: 5px 9px }
+#abPanel input[type=number] { width: 88px; background: var(--bg) }
+#abPanel input[type=text] {
+  background: var(--bg); border: 1px solid #373d49; border-radius: 8px; width: 160px;
+}
+#abPanel :is(#abGlobal,#abRating) { width: 68px }
+#abPanel #abPassages:not(:empty) { margin-top: 10px }
+#abPassages span { display: inline-flex; gap: 3px }
+#abMessage:not(:empty) { color: var(--coral); margin-top: 10px }
+#abMessage.notice { color: var(--mint) }
+#abPanel summary { color: var(--mint); cursor: pointer }
+#abDetails { display: grid; gap: 5px; max-height: 155px; overflow: auto; margin: 8px 0 }
+#abDetails button { text-align: left; white-space: normal }
+#abLevels { display: flex; flex-wrap: wrap; gap: 8px 18px }
+#abLevels strong { color: #b7a4ff }
+#abLevels strong.active { color: var(--mint) }
+@media (max-width: 620px) {
+  #abPanel { padding-inline: 12px }
+  #abPanel .row { gap: 7px }
+  #abStatus { flex-basis: 100%; order: 1 }
 }

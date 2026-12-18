@@ -11,7 +11,8 @@ const signed = x => (x > 0 ? "+" : "") + x.toFixed(2);
 const blind = () => $("blind").checked;
 const duration = () => result.track.file.duration_s;
 const position = () => clamp(audio.currentTime, 0, duration());
-const lightingView = () => $("display").value === "lighting";
+const wantsLighting = () => $("display").value === "lighting" || $("lights").checked;
+const lightingView = () => $("display").value === "lighting" && Boolean(result?.lighting);
 const energy = () => lightingView() ? result.lighting.energy : result.track.energy;
 const changes = () => energy().changes;
 const trends = () => [...energy().trends, ...result.track.bpm.ramps].sort((a, b) => a.start_s - b.start_s);
@@ -50,18 +51,58 @@ function setBusy(value) {
   for (const id of ["open", "demo", "run", "import", "ramp"]) $(id).disabled = busy;
   $("step").disabled = busy || rampStart !== null;
   for (const input of $("tune").querySelectorAll("input")) input.disabled = busy;
+  $("hysteresis").disabled = busy || !wantsLighting();
   $("workspace").inert = busy;
 }
 
+function attachLighting(data, lighting) {
+  lighting.file.name = data.track.file.name;
+  data.lighting = lighting;
+  data.stages = lighting.energy.flow.map(p => [p.time, p.level]);
+}
+
+// Request the held timeline once, without uploading or decoding the MP3 again.
+async function ensureLighting() {
+  if (result.lighting) return true;
+  if (busy) return false;
+  setBusy(true);
+  try {
+    const response = await fetch("/lighting", {
+      method: "POST", headers: {"Content-Type": "application/json"},
+      body: JSON.stringify({digest: result.digest, settings: result.track.settings, hysteresis: .2})
+    });
+    if (!response.ok) throw new Error();
+    attachLighting(result, await response.json());
+    notify("");
+    return true;
+  } catch {
+    notify("Could not load lighting. Reanalyze the recording and try again.");
+    return false;
+  } finally {
+    setBusy(false);
+  }
+}
+
+async function changeView() {
+  if (wantsLighting() && !await ensureLighting()) {
+    $("display").value = "analysis";
+    $("lights").checked = false;
+  }
+  refresh();
+}
+
 async function load(file, reanalyze = false) {
-  if (busy) return;
-  if (!reanalyze && (dirty || rampStart !== null) && !confirm("Discard unsaved marks and open another track?")) return;
+  if (busy || (reanalyze && review.active)) return;
+  if (!reanalyze && (dirty || rampStart !== null || review.unsaved)
+      && !confirm("Discard unsaved marks or review and open another track?")) return;
   if (file && (!/\.mp3$/i.test(file.name) || !file.size || file.size > 100 * 1024 ** 2)) {
     notify("Choose a non-empty .mp3 file up to 100 MiB.");
     return;
   }
   if (!$("tune").reportValidity()) return;
   const settings = new URLSearchParams(new FormData($("tune")));
+  // The optional A/B review scores lighting timing as well as track energy.
+  if (review.active && !wantsLighting()) settings.set("hysteresis", "0.2");
   // A fixed tempo is specific to one recording.
   if (!reanalyze || !settings.get("bpm")) settings.delete("bpm");
   if (+settings.get("persistent_beats") < +settings.get("min_beats")) {
@@ -86,8 +127,8 @@ async function load(file, reanalyze = false) {
     }
     const data = await response.json();
     data.track.file.name = file.name;
-    data.lighting.file.name = file.name;
-    data.stages = data.lighting.energy.flow.map(p => [p.time, p.level]);
+    if (data.lighting) attachLighting(data, data.lighting);
+    if (!wantsLighting()) $("hysteresis").value = "0.2";
     if (!reanalyze) {
       if (audio.src) URL.revokeObjectURL(audio.src);
       source = file;
@@ -101,6 +142,7 @@ async function load(file, reanalyze = false) {
       tab = blind() ? "manual" : "detected";
     }
     result = data;
+    review.loaded();
     const track = result.track;
     $("workspace").hidden = false;
     $("title").textContent = track.file.title || source.name;
@@ -135,6 +177,40 @@ function pick(id, process) {
 pick("file", file => load(file));
 $("open").onclick = () => $("file").click();
 $("demo").onclick = () => load(null);
+// Only one detection hint can cover the form at a time.
+let openHint = null;
+function showHint(button) {
+  if (openHint) {
+    $(openHint.getAttribute("aria-describedby")).hidden = true;
+    openHint.setAttribute("aria-expanded", "false");
+  }
+  openHint = button;
+  if (button) {
+    const tip = $(button.getAttribute("aria-describedby"));
+    tip.hidden = false;
+    tip.classList.remove("below");
+    tip.classList.toggle("below", tip.getBoundingClientRect().top < 4);
+    button.setAttribute("aria-expanded", "true");
+  }
+}
+
+for (const name of document.querySelectorAll(".setting-name")) {
+  const button = name.querySelector("button");
+  name.onpointerenter = e => { if (e.pointerType === "mouse") showHint(button); };
+  name.onpointerleave = e => {
+    if (e.pointerType === "mouse" && openHint === button && !button.matches(":focus-visible")) showHint(null);
+  };
+  button.onfocus = () => { if (button.matches(":focus-visible")) showHint(button); };
+  button.onblur = () => { if (openHint === button) showHint(null); };
+  button.onclick = e => {
+    if (e.detail === 0 || e.pointerType === "mouse") showHint(button);
+    else showHint(openHint === button ? null : button);
+  };
+}
+document.addEventListener("pointerdown", e => {
+  if (openHint && !openHint.contains(e.target)) showHint(null);
+});
+
 $("tune").onsubmit = e => {
   e.preventDefault();
   load(source, true);
@@ -156,7 +232,7 @@ function warnBeforeLeaving(event) {
 }
 
 function updateUnloadGuard() {
-  if (dirty || rampStart !== null) {
+  if (dirty || rampStart !== null || review.unsaved) {
     window.addEventListener("beforeunload", warnBeforeLeaving);
   } else {
     window.removeEventListener("beforeunload", warnBeforeLeaving);
@@ -178,6 +254,7 @@ function energyAt(t, held = lightingView()) {
 }
 
 function seek(t) {
+  review.onSeek(t);
   audio.currentTime = clamp(t, 0, duration());
   draw();
 }
@@ -307,6 +384,7 @@ function plot(t, span) {
     gradient.addColorStop(1, "#78ebc506");
     ctx.fillStyle = gradient;
     ctx.fill();
+    review.drawOverlay(x, y);
   }
   if (!blind() && tab === "trends") {
     // In this view the upper lane shows the measured pulse over the waveform.
@@ -346,27 +424,10 @@ function plot(t, span) {
   ctx.restore();
 }
 
-function lightScene(level) {
-  const stage = $("stage"), c = stage.getContext("2d");
-  c.fillStyle = "#090b16";
-  c.fillRect(0, 0, stage.width, stage.height);
-  for (const x of [100, 300, 500]) {
-    const hue = 228 - level * 7 + (x === 300 ? 65 : 0);
-    const light = c.createLinearGradient(x, 8, x, 165);
-    light.addColorStop(0, "hsla(" + hue + ", 95%, 73%, " + (0.25 + 0.07 * level) + ")");
-    light.addColorStop(1, "hsla(" + hue + ", 95%, 55%, 0)");
-    c.fillStyle = light;
-    c.beginPath();
-    const radius = 30 + level * 12;
-    c.moveTo(x - 9, 8); c.lineTo(x + 9, 8);
-    c.lineTo(x + radius, 165); c.lineTo(x - radius, 165);
-    c.fill();
-  }
-}
-
 function draw() {
   cancelAnimationFrame(frame);
   if (!result) return;
+  review.wrapLoop();
   const t = position(), span = duration() / zoom;
   if (!scrubbing && (t < left || t > left + span)) {
     left = clamp(t - span * 0.25, 0, duration() - span);
@@ -387,18 +448,18 @@ function draw() {
     const next = changes().find(e => e.start_s > t);
     $("forecast").textContent = next ? "Next " + next.kind + " in " + (next.start_s - t).toFixed(2)
       + " s   ·   " + showDelta(next.delta) : "No further changes";
-    if ($("lights").checked) lightScene(energyAt(t, true));
+    if ($("lights").checked && result.lighting) virtualStage.render(result.lighting.energy, t, $("fixtures"));
   }
   if (!audio.paused) frame = requestAnimationFrame(draw);
 }
 
 // Pair steps and ramps separately. Prefer pairs within tolerance, then the
 // nearest remaining candidates up to twice the limit. Never reuse a detection.
-function compareMarks() {
+function compareMarks(events = changes(), references = marks) {
   const candidates = [];
-  for (const mark of marks) {
+  for (const mark of references) {
     const limit = mark.kind === "step" ? 0.25 : 1;
-    for (const event of changes()) {
+    for (const event of events) {
       if (event.kind !== mark.kind) continue;
       const start = event.start_s - mark.start_s, end = event.end_s - mark.end_s;
       const error = Math.max(Math.abs(start), Math.abs(end));
@@ -413,7 +474,7 @@ function compareMarks() {
     pairs.set(pair.mark, pair);
     used.add(pair.event);
   }
-  return {pairs, extras: changes().filter(e => !used.has(e))};
+  return {pairs, extras: events.filter(e => !used.has(e))};
 }
 
 function node(parent, tag, text, cls = "") {
@@ -463,6 +524,7 @@ function trendRow(item) {
 function editTime(row, mark, field) {
   const input = node(row, "input", "");
   input.type = "number";
+  input.disabled = review.locked;
   input.min = 0;
   input.max = duration();
   input.step = "0.01";
@@ -488,7 +550,7 @@ function markRow(mark) {
   if (mark.kind === "ramp") editTime(row, mark, "end_s");
   node(row, "span", "", "spacer");
   preview(row, mark);
-  button(row, "Remove", () => {
+  if (!review.locked) button(row, "Remove", () => {
     marks = marks.filter(m => m !== mark);
     changed();
   });
@@ -517,12 +579,33 @@ function comparison() {
 function refresh() {
   if (!result) return;
   updateUnloadGuard();
+  review.observe();
   if (blind()) tab = "manual";
   $("global").textContent = showLevel(energy().global_level) + " / 10";
-  for (const id of ["live", "forecast", "stats", "export", "exportLights"]) $(id).hidden = blind();
+  const normalized = result.track.energy.normalized_level;
+  $("normalizedStat").hidden = review.active || normalized == null;
+  if (normalized != null) {
+    $("normalized").textContent = showLevel(lightingView() ? Math.round(normalized) : normalized) + " / 10";
+  }
+  const { peak_level: peak, peak_start_s: start, peak_end_s: end } = result.track.energy;
+  $("peakStat").hidden = review.active || blind() || peak == null || start == null || end == null;
+  if (!$("peakStat").hidden) {
+    $("peakLabel").textContent = duration() < 15 ? "Peak · full track" : "Peak · 15 s";
+    $("peakLevel").textContent = showLevel(lightingView() ? Math.round(peak) : peak) + " / 10";
+    $("peakJump").textContent = clock(start) + " – " + clock(end);
+  }
+  for (const id of ["live", "forecast", "stats"]) $(id).hidden = blind();
   for (const id of ["visible", "lights", "detected", "trends", "compare"]) $(id).disabled = blind();
-  $("stage").hidden = blind() || !$("lights").checked;
-  $("step").disabled = rampStart !== null;
+  $("stagePanel").hidden = blind() || !$("lights").checked || !result.lighting;
+  $("lightingSettings").hidden = !wantsLighting();
+  $("hysteresis").disabled = busy || !wantsLighting();
+  $("step").disabled = rampStart !== null || review.locked;
+  $("ramp").disabled = $("import").disabled = review.locked;
+  $("blind").disabled = review.active;
+  $("tune").inert = review.active;
+  $("tune").closest("section").hidden = review.active;
+  $("export").hidden = $("exportSummary").hidden = blind() || review.active;
+  $("exportLights").hidden = blind() || review.active || !wantsLighting() || !result.lighting;
   $("ramp").textContent = rampStart === null ? "Start ramp  (R)" : "End ramp from " + clock(rampStart);
   $("cancel").hidden = rampStart === null;
   $("save").disabled = rampStart !== null || (!marks.length && !dirty);
@@ -546,7 +629,7 @@ function refresh() {
     for (const item of items) trendRow(item);
   } else if (tab === "manual") {
     $("caption").textContent = marks.length
-      ? "Edit times in seconds. Ramps have a start and an end."
+      ? (review.locked ? "Listening marks are frozen for this comparison." : "Edit times in seconds. Ramps have a start and an end.")
       : "Press M at a step. Press R at the start and again at the end of a ramp.";
     for (const m of marks) markRow(m);
   } else if (marks.length) comparison();
@@ -555,6 +638,7 @@ function refresh() {
 }
 function changed(unsaved = true) {
   dirty = unsaved;
+  review.changed();
   tab = "manual";
   marks.sort((a, b) => a.start_s - b.start_s);
   notify("");
@@ -590,16 +674,18 @@ $("save").onclick = () => {
   dirty = false;
   updateUnloadGuard();
 };
+$("exportSummary").onclick = () => saveJSON(result.summary, ".summary.json");
 $("export").onclick = () => saveJSON(result.track, ".json");
 $("exportLights").onclick = () => saveJSON(result.lighting, ".lighting.json");
-$("display").onchange = refresh;
+$("peakJump").onclick = () => seek(result.track.energy.peak_start_s);
+$("display").onchange = changeView;
 $("import").onclick = () => $("marksFile").click();
 pick("marksFile", async file => {
   if (file.size > 1024 * 1024) return notify("Choose a marks file up to 1 MiB.");
   const current = result;
   try {
     const data = JSON.parse(await file.text());
-    if (busy || result !== current) return;
+    if (busy || result !== current || review.locked) return;
     if (data.version !== 1 || data.sha256 !== result.digest) return notify("These marks belong to another recording or format.");
     if (!Array.isArray(data.marks) || !data.marks.every(m =>
       Number.isFinite(m.start_s) && Number.isFinite(m.end_s) && m.start_s >= 0 && m.end_s <= duration()
@@ -621,11 +707,16 @@ for (const id of ["detected", "trends", "manual", "compare"]) {
 }
 $("blind").onchange = () => { tab = blind() ? "manual" : marks.length ? "compare" : "detected"; refresh(); };
 $("visible").onchange = draw;
-$("lights").onchange = refresh;
+$("lights").onchange = changeView;
+$("fixtures").onchange = draw;
 window.onresize = draw;
 window.onkeydown = e => {
+  if (e.key === "Escape" && openHint) {
+    showHint(null);
+    return;
+  }
   if (!result || busy || e.ctrlKey || e.metaKey || e.altKey ||
-      e.target.matches("input[type=number], select, textarea")) return;
+      e.target.matches("input[type=number], input[type=text], select, textarea")) return;
   if (e.code === "Space" && e.target.matches("button:focus-visible, input:focus-visible")) return;
   if (e.key.startsWith("Arrow") && e.target.matches("input[type=range]")) return;
   const key = e.key.toLowerCase();
@@ -635,6 +726,8 @@ window.onkeydown = e => {
   } else if (key === "arrowleft" || key === "arrowright") {
     e.preventDefault();
     seek(position() + (key === "arrowleft" ? -1 : 1) * (e.shiftKey ? 0.05 : 1));
+  } else if (!e.repeat && review.locked && (key === "a" || key === "b")) {
+    $("ab" + key.toUpperCase()).click();
   } else if (!e.repeat && key === "m") $("step").click();
   else if (!e.repeat && key === "r") $("ramp").click();
   else if (key === "escape") $("cancel").click();
@@ -642,4 +735,4 @@ window.onkeydown = e => {
 
 $("volume").oninput = () => { audio.volume = $("volume").valueAsNumber; };
 audio.volume = $("volume").valueAsNumber;
-load(null);
+window.addEventListener("DOMContentLoaded", () => load(null), {once: true});

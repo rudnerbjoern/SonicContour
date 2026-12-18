@@ -235,6 +235,64 @@
           "title": "Global Level",
           "type": "number"
         },
+        "normalized_level": {
+          "anyOf": [
+            {
+              "maximum": 10,
+              "minimum": 1,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Loudness-compensated track energy for sorting (1–10). Older analyses may omit it.",
+          "title": "Normalized Level"
+        },
+        "peak_level": {
+          "anyOf": [
+            {
+              "maximum": 10,
+              "minimum": 1,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Highest mean local energy over 15 seconds or the full shorter track (1–10).",
+          "title": "Peak Level"
+        },
+        "peak_start_s": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Start of the strongest passage in source seconds.",
+          "title": "Peak Start S"
+        },
+        "peak_end_s": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Exclusive end of the strongest passage in source seconds.",
+          "title": "Peak End S"
+        },
         "minimum": {
           "maximum": 10,
           "minimum": 1,

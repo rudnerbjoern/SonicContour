@@ -8,8 +8,7 @@ from pathlib import Path
 
 from .analyzer import analyze_file
 from .batch import analyze_batch
-from .lighting import LightingTrack, lighting
-from .models import Settings, Track
+from .models import Model, Settings, Track, TrackSummary
 
 
 class _Options(argparse.Namespace):
@@ -21,6 +20,7 @@ class _Options(argparse.Namespace):
     cache_dir: Path | None
     output: Path | None
     schema: bool
+    summary: bool
     lighting: bool
     hysteresis: float | None
     interval_s: float
@@ -49,7 +49,11 @@ def _parser() -> argparse.ArgumentParser:
     parser.add_argument(
         "-o", "--output", type=Path, help="Write a new .json file instead of stdout"
     )
-    parser.add_argument("--lighting", action="store_true", help="Export integer lighting controls")
+    output = parser.add_mutually_exclusive_group()
+    output.add_argument(
+        "--summary", action="store_true", help="Export compact music library fields"
+    )
+    output.add_argument("--lighting", action="store_true", help="Export integer lighting controls")
     parser.add_argument(
         "--hysteresis", type=float, help="Lighting margin in levels [0, 0.5), default 0.2"
     )
@@ -74,12 +78,25 @@ def _parser() -> argparse.ArgumentParser:
     return parser
 
 
+def _export(track: Track, options: _Options, margin: float) -> Model:
+    if options.summary:
+        return track.summary()
+    if options.lighting:
+        from .lighting import lighting
+
+        return lighting(track, hysteresis=margin)
+    return track
+
+
 def _payload(options: _Options) -> tuple[bytes, bool]:
     failed = False
     if options.schema:
-        schema = (
-            LightingTrack.model_json_schema() if options.lighting else Track.model_json_schema()
-        )
+        if options.lighting:
+            from .lighting import LightingTrack
+
+            schema = LightingTrack.model_json_schema()
+        else:
+            schema = (TrackSummary if options.summary else Track).model_json_schema()
         data = json.dumps(schema, indent=2, ensure_ascii=False)
     else:
         margin = 0.2 if options.hysteresis is None else options.hysteresis
@@ -103,9 +120,7 @@ def _payload(options: _Options) -> tuple[bytes, bool]:
                 workers=options.workers,
                 cache_dir=options.cache_dir,
             ):
-                result: Track | LightingTrack | None = item.track
-                if item.track is not None and options.lighting:
-                    result = lighting(item.track, hysteresis=margin)
+                result = _export(item.track, options, margin) if item.track is not None else None
                 failed |= item.error is not None
                 rows.append(
                     {
@@ -120,10 +135,8 @@ def _payload(options: _Options) -> tuple[bytes, bool]:
         else:
             assert options.file is not None
             track = analyze_file(options.file, settings, options.cache_dir, parallel=True)
-            data = (
-                lighting(track, hysteresis=margin).model_dump_json(indent=2)
-                if options.lighting
-                else track.to_json(indent=2)
+            data = _export(track, options, margin).model_dump_json(
+                indent=2, exclude_unset=not options.lighting
             )
     return (data + "\n").encode("utf-8"), failed
 
