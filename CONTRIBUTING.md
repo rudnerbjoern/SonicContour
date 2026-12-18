@@ -38,21 +38,8 @@ and removes the temporary site. Use `--output build/pages` to keep static
 files in a **new** directory. Run `uv run --locked pytest .github/scripts/test_pages.py`
 to check the generated recording, analysis, links and published file list.
 
-### First publication
-
-1. Merge the site files and [workflow](.github/workflows/pages.yml) into
-   `main`. Leave Pages disabled while the repository is private.
-2. After making the repository public, open **Settings → Pages**.
-   Under **Build and deployment**, set **Source** to **GitHub Actions**.
-3. Open **Actions → GitHub Pages → Run workflow**, select `main` and run it.
-4. Follow the deployment URL and verify playback, seeking and both
-   downloads at <https://rudnerbjoern.github.io/SonicContour/>.
-
-The workflow checks for public visibility and the `main` branch. Once Pages
-is enabled, pushes that affect the site, demo or analysis trigger a rebuild.
-The deploy job receives only the generated site artifact. No custom domain,
-personal access token or third-party web service is needed. See
-[GitHub’s instructions for a custom workflow](https://docs.github.com/en/pages/getting-started-with-github-pages/using-custom-workflows-with-github-pages).
+The [Pages workflow](.github/workflows/pages.yml) publishes the generated
+site when relevant files change on `main`.
 
 ## Commit messages
 
@@ -72,64 +59,15 @@ The workflow keeps existing labels. It skips unrecognized prefixes and missing l
 
 ## Publish a GitHub release
 
-Use the [release helper](scripts/prepare_release.py) from a Git checkout with
-`uv`, Git and the GitHub CLI. Record the changes under `## Unreleased` at the
-top of `CHANGELOG.md` before merging them into `main`. Use a new package
-version in `X.Y.Z` format. The examples below use 0.3.0. Substitute the next unreleased version.
+The [release helper](scripts/prepare_release.py) checks the package version,
+changelog and distribution files together. The analysis schema has its own
+version. Keep release notes under `## Unreleased` in [CHANGELOG.md](CHANGELOG.md)
+and describe the effects for users.
 
-### Rehearse a release
-
-```sh
-uv run --locked python scripts/prepare_release.py 0.3.0 --dry-run
-```
-
-The helper clones the local commit at `HEAD` into a temporary directory.
-Local edits stay outside the test. It updates the package version in
-`pyproject.toml`, refreshes `uv.lock`, updates the wheel example in `README.md`
-and the package reference in `docs/json.md`, and dates the pending changelog
-entry using the local calendar date. Previous entries, the roadmap, dependency
-versions and the analysis schema keep their own versions.
-
-Review the printed diff. The helper runs Ruff, Pyright, the tests including
-release simulations, the coverage check and a package build. It checks the
-installed wheel's CLI schema and type marker. The rehearsal stops here and
-removes its temporary checkout. It requires no GitHub credentials.
-
-### Open a release PR
-
-From `main` at the same commit as `origin/main`, with the five release files
-clean and the GitHub CLI authenticated, run the following command.
-
-```sh
-uv run --locked python scripts/prepare_release.py 0.3.0
-```
-
-This command includes the checks above. After they pass, it creates
-`release/0.3.0`, commits only the tested files, verifies the commit tree,
-pushes it to `origin` and opens a PR against `main`. The branch and tag must
-be unused. If a check fails before branch creation, fix the cause on the
-source branch and retry. After branch creation, inspect `git status` and the
-remote branch before resuming the failed step. If only PR creation failed,
-open a PR from the existing branch.
-
-Wait for **Check SonicContour / PR checks** on Windows and Linux, including
-the Linux Gitleaks scan. Review the date and notes before merging. The
-**Release** workflow waits up to 15 minutes for successful checks on the
-merge commit. It publishes the tested wheel and source archive from Linux,
-SHA-256 checksums, installation instructions and grouped PR notes on GitHub.
-
-For a manual release, run **Release** from `main` with **full-release**. This publishes the selected
-main commit without requiring a release PR. The same commit must pass
-**Check SonicContour** on `main`. If the artifact expired, run **Check
-SonicContour** manually on that commit before retrying. Check that the branch
-has not advanced before using a new manual run.
-
-A retry can complete a matching draft. A conflicting tag, a mismatched draft
-or different uploaded bytes stop publication. Inspect the failed run before
-retrying. Published assets are never overwritten.
-
-After GitHub publication, the same workflow sends the verified wheel and
-source archive to TestPyPI and then PyPI.
+The [release workflow](.github/workflows/release.yml) uses the packages tested
+on `main` after Windows and Linux checks pass. Each GitHub release includes a
+wheel, a source archive and SHA-256 checksums. The workflow verifies both
+files on TestPyPI before publishing them to PyPI.
 
 ## Behavior changes
 
@@ -142,7 +80,10 @@ source archive to TestPyPI and then PyPI.
 uv run python -c "from pathlib import Path; import json; from soniccontour import Track; Path('src/soniccontour/track.schema.json').write_text(json.dumps(Track.model_json_schema(), indent=2, ensure_ascii=False)+chr(10), encoding='utf-8', newline=chr(10))"
 ```
 
-Describe the effect on older payloads. Validate every shared example and include the measured results in your pull request. Never commit private audio, absolute paths, credentials or user-specific reports.
+Describe the effect on older payloads. Validate every shared example and
+report reproducible results using public or synthetic inputs. Keep private
+recordings, local measurements, credentials and working documents outside
+the repository and distribution archives.
 
 ## Rights and security
 

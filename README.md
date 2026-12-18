@@ -167,8 +167,8 @@ The [generator](examples/generate_house.py) synthesizes all instruments from
 oscillators and seeded noise.
 
 Preview the site from a Git checkout with `uv run --locked python -m website.build`.
-Open the local URL printed in the terminal. See [publishing the site](CONTRIBUTING.md#github-pages)
-for the one-time setup.
+Open the local URL printed in the terminal. See [site checks](CONTRIBUTING.md#github-pages)
+for details on validating the generated files.
 
 ## Optional integrations
 

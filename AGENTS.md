@@ -2,6 +2,21 @@
 
 Read [the analysis methods](docs/algorithms.md) and [architecture](docs/architecture.md) before changing behavior. Keep the public library independent of players, networks and lighting hardware. Explain changes to the project owner in German. Write code, messages and repository documentation in English.
 
+## Explicit approval required for Git and GitHub changes
+
+- Never perform any local or remote Git mutation without the owner's prior explicit approval for that action and target. Only read-only inspection is allowed by default.
+- This includes staging, unstaging, committing, switching or changing branches, fetching, pulling, pushing, merging, rebasing, resetting, restoring, stashing, and changing tags, worktrees, remotes or Git configuration.
+- The same rule applies to GitHub changes, including pull requests, repository settings, workflow runs, releases, deployments and package publication.
+- State the proposed actions and targets and wait for explicit approval. A general task request, tool access, authentication or approval of a different action grants no permission. A single approval covers only the actions explicitly listed and approved.
+- This rule takes precedence over all workflow instructions below. It also applies to scripts, automation and cleanup. Check their effects before running them.
+
+## Public content review
+
+- Never put temporary working documents, internal status reports, private instructions, setup checklists, draft announcements or meeting notes under version control. Keep them outside the checkout. Use the ignored `.local-work/` directory only when a local workspace file is necessary.
+- Document lasting behavior for users and contributors. Keep public milestones and release notes focused on outcomes. Exclude one-time setup details, internal decisions, progress logs and unpublished drafts.
+- Before staging, inspect every candidate file for its intended audience. Before publishing, review all outgoing commits, filenames, diffs, messages, PR text and applicable archives. Check the full history being published, including files removed in later commits.
+- Show the owner the exact proposed changes and destinations before requesting publication approval. Exclude anything with an unclear audience until the owner explicitly approves its public disclosure. Ignore rules alone cannot protect tracked files or release artifacts.
+
 ## Engineering standards
 
 - Use the locked uv environment and the src layout. Put public exports in soniccontour, orchestration in analyzer and algorithm-specific logic in the matching module.
@@ -23,5 +38,5 @@ Before drafting a commit message, inspect the exact staged diff for the authoriz
 
 - Summarize pending changes by outcome in the first `## Unreleased` section of `CHANGELOG.md`. Before adding an entry, check for a related one and update it in place. Combine work across tasks, commits and PRs into one concise entry per topic, including test improvements. Omit intermediate steps and work logs. Keep past releases and roadmap milestones intact.
 - Use `uv run --locked python scripts/prepare_release.py X.Y.Z --dry-run` to rehearse a release from committed HEAD. Replace `X.Y.Z` with the requested package version. Uncommitted edits are outside the rehearsal.
-- For an authorized release PR, run `uv run --locked python scripts/prepare_release.py X.Y.Z` from an up-to-date `main`. This runs the checks itself, commits the tested release files on `release/X.Y.Z`, pushes the branch and opens the PR. Follow [the release guide](CONTRIBUTING.md#publish-a-github-release) for verification and retries.
+- For an authorized release PR, run `uv run --locked python scripts/prepare_release.py X.Y.Z` from an up-to-date `main`. This runs the checks itself, commits the tested release files on `release/X.Y.Z`, pushes the branch and opens the PR. Review the [release workflow](.github/workflows/release.yml) and [release helper](scripts/prepare_release.py) before any retry.
 - Keep the analysis schema version independent. Leave merging to the maintainer unless explicitly requested. Merging a release PR triggers publication after the main checks pass.

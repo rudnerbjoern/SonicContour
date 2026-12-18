@@ -151,8 +151,8 @@ lighting detection or timing errors. A timing vote in favor of the control
 across more recordings also blocks a recommendation. Review every lost switch,
 new reversal, flat contour and saturated result. The report flags lost crossings
 within 250 ms of a marked step or within a marked ramp plus one second on either side. An incomplete pilot, missing timing evidence
-or conflicting observations favor the control. Even a passing report requires
-an owner decision. No command changes defaults.
+or conflicting observations favor the control. The comparison leaves the
+analysis defaults unchanged.
 
 ## Reproduce the engineering checks
 
@@ -182,16 +182,3 @@ keeps the original reported activity, relative intensity, detector windows
 and audio measurements. The challenger recomputes absolute levels and trends
 using the original 78/22 blend and the 60th percentile of the longer windows.
 No additional upper-scale curve is fitted without listener evidence.
-
-## Private report template
-
-| Evidence | Record for each comparison |
-| --- | --- |
-| Study | Revision, plan ID, listener, calibration and evaluation counts, exclusions |
-| Scores | Passage, global and high-passage errors for each variant and per-track outliers |
-| Preferences | Intensity and timing wins, ties, unsure votes and identical timelines |
-| Timing | Median and worst error for steps and both ramp boundaries, misses, extras and off-target counts |
-| Lighting | Seconds and percentage at 9 and 10, lost or shifted crossings, rapid reversals |
-| Diagnostics | Gain spread, large corrections, saturation, collapsed events and changed trends |
-| Performance | Platform, CPU, median score and comparison time, baseline and peak memory |
-| Decision | Keep control or review with owner, unresolved regressions and missing evidence |

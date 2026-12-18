@@ -14,6 +14,11 @@ coverage.xml
 htmlcov/
 .env
 .env.*
+# Local working documents
+/.local-work/
+*.local.md
+*.internal.md
+*.draft.md
 .DS_Store
 Thumbs.db
 # Local recordings and listening notes
