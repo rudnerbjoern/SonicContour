@@ -24,7 +24,11 @@ def write_sources(folder: Path) -> None:
         f'[[package]]\nname = "soniccontour"\nversion = "{OLD}"\n'
         f'[[package]]\nname = "other"\nversion = "{OLD}"\n'
     )
-    (folder / "README.md").write_text(f"soniccontour-{OLD}-py3-none-any.whl\n")
+    wheel = f"soniccontour-{OLD}-py3-none-any.whl"
+    (folder / "README.md").write_text(
+        f"python -m pip install ./{wheel}\n"
+        f"[wheel]: https://github.com/example/SonicContour/releases/download/v{OLD}/{wheel}\n"
+    )
     (folder / "docs/json.md").write_text(f"SonicContour {OLD} reads schema 1.0\n")
     (folder / "CHANGELOG.md").write_text(
         f"# Changelog\n\n## Unreleased\n\nNew feature\n\n## {OLD} — 2026-10-10\n",
@@ -48,7 +52,11 @@ def test_only_current_package_references_change(
     assert "other==0.9.9" in (tmp_path / "pyproject.toml").read_text()
     assert (tmp_path / "uv.lock").read_text().count(OLD) == 1
     assert (tmp_path / "docs/json.md").read_text() == "SonicContour 0.10.0 reads schema 1.0\n"
-    assert (tmp_path / "README.md").read_text() == "soniccontour-0.10.0-py3-none-any.whl\n"
+    assert (tmp_path / "README.md").read_text() == (
+        "python -m pip install ./soniccontour-0.10.0-py3-none-any.whl\n"
+        "[wheel]: https://github.com/example/SonicContour/releases/download/v0.10.0/"
+        "soniccontour-0.10.0-py3-none-any.whl\n"
+    )
     log = (tmp_path / "CHANGELOG.md").read_text(encoding="utf-8")
     assert "## 0.10.0 — 2026-12-17\n\nNew feature" in log
     assert "## 0.9.9 — 2026-10-10" in log
