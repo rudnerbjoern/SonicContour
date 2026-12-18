@@ -1,11 +1,40 @@
 # SonicContour
 
+[![Latest release](https://img.shields.io/github/v/release/rudnerbjoern/SonicContour)](https://github.com/rudnerbjoern/SonicContour/releases/latest)
+[![CI](https://github.com/rudnerbjoern/SonicContour/actions/workflows/checks.yml/badge.svg?branch=main)](https://github.com/rudnerbjoern/SonicContour/actions/workflows/checks.yml)
+[![Python 3.12+](https://img.shields.io/badge/python-3.12%2B-3776AB)](#install)
+[![GPL-3.0-only](https://img.shields.io/badge/license-GPL--3.0--only-blue)](LICENSE)
+
 *Discover the shape of music.*
 
 SonicContour is an offline Python library and command-line tool for music analysis.
 Find the **BPM, musical key and overall energy** of a song or prepare a catalog
 for an entire music library. Save a compact JSON summary for each song or keep
 the full analysis to explore changes in tempo, key and intensity.
+
+**[Play the interactive demo](https://rudnerbjoern.github.io/SonicContour/#demo)** · **[Download the Python wheel][wheel]** · [Installation](#install) · [Python API](docs/python-api.md)
+
+[![Neon Tides in the listening room, with the waveform and energy changes aligned in time](docs/images/listening-room.png)](docs/listening.md)
+
+Listen for the drop at **0:37.5** in *Neon Tides*. The web demo plays a
+pre-analyzed track. To explore your own music, open the
+[local listening room](#listen-and-mark-changes).
+
+## Install
+
+On Windows or Linux, use **Python 3.12 or newer** in a virtual environment.
+[Download the wheel][wheel] and run these commands in the download folder.
+
+```sh
+python -m pip install ./soniccontour-0.3.0-py3-none-any.whl
+python -m soniccontour --help
+```
+
+The wheel includes the Python library and CLI. For checksums, examples and
+the listening room, see the [GitHub release](https://github.com/rudnerbjoern/SonicContour/releases/latest).
+The audio backend needs a libsndfile build with the relevant codecs.
+
+[wheel]: https://github.com/rudnerbjoern/SonicContour/releases/download/v0.3.0/soniccontour-0.3.0-py3-none-any.whl
 
 ## Supported audio
 
@@ -110,7 +139,10 @@ Energy is a musical estimate. Close harmonies, half-time grooves, overlapping in
 
 ## Listen and mark changes
 
-Run the optional [listening room](docs/listening.md) from the project root.
+The [listening room](docs/listening.md) is included in the source archive.
+Extract the `.tar.gz` from the [latest release](https://github.com/rudnerbjoern/SonicContour/releases/latest)
+or use a Git checkout. Run this command with [uv](https://docs.astral.sh/uv/)
+from the project root.
 
 ```sh
 uv run --locked python -m examples.listen
@@ -129,7 +161,6 @@ The [project site](https://rudnerbjoern.github.io/SonicContour/) includes
 Jump between the intro, chorus, build-up, drop and outro, or download the
 MP3 and its analysis. The section labels come from the arrangement.
 SonicContour measures the tempo, key and energy directly from the recording.
-The public link becomes available after the first deployment.
 
 Generate the track locally with `uv run python -m examples.generate_house demo-house.mp3`.
 The [generator](examples/generate_house.py) synthesizes all instruments from
@@ -148,10 +179,6 @@ room, call [lighting()](docs/python-api.md#lighting-controls) in Python or use
 [--lighting](docs/cli.md#lighting-export). The [A/B review](docs/calibration.md)
 compares both energy estimates and lighting timing. Hardware control stays
 in the receiving application.
-
-## Install in another project
-
-Run `uv build` in this checkout. From a separate Python environment, install the resulting wheel using `python -m pip install path/to/soniccontour-0.3.0-py3-none-any.whl`. The console command and `python -m soniccontour` use the same options. The audio backend needs a libsndfile build with the relevant codecs.
 
 ## Guides
 

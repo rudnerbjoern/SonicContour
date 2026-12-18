@@ -11,14 +11,14 @@ for published packages. Planned milestones depend on validation and review.
 | --- | --- | --- |
 | 0.1.0 | Released | Analyze MP3s offline on Windows and Linux. Save tempo, key and intensity changes as JSON and query them by playback position. |
 | 0.2.0 | [Released](https://github.com/rudnerbjoern/SonicContour/releases/tag/v0.2.0) | [Faster analysis](#faster-analysis), reusable features, batch processing, optional caching and release automation. |
-| 0.3.0 | Implemented | [Multi-format analysis and library summaries](#music-library-and-individual-tracks), energy scores, listening room and interactive demo. |
+| 0.3.0 | [Released](https://github.com/rudnerbjoern/SonicContour/releases/tag/v0.3.0) | [Multi-format analysis and library summaries](#music-library-and-individual-tracks), energy scores, listening room and interactive demo. |
 | 0.4.0 | Planned | Review [tempo and key estimates](#tempo-and-key-estimates), confidence and [energy calibration](#ongoing-listening-validation) on held-out music. |
 | 0.5.0 | Planned | Reduce [uncached analysis time](#uncached-analysis-time) for a four-minute track to under 500 ms. |
 | 1.0.0 | Planned | Define compatibility guarantees for the Python API, CLI and JSON format. Evaluate distribution through PyPI. |
 
 ## Music library and individual tracks
 
-The following capabilities are implemented for 0.3.0.
+SonicContour 0.3.0 includes the following capabilities.
 
 - [x] Analyze mono and stereo MP3, WAV, FLAC, AIFF and Ogg Vorbis in the
   same batch. Read [format, codec and bit depth](docs/json.md#file) from

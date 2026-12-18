@@ -56,11 +56,14 @@ def update_files(folder: Path, version: str, today: date) -> None:
         files[name] = files[name].replace(before, after)
 
     replace("pyproject.toml", f'version = "{old}"', f'version = "{version}"')
+    old_wheel = f"soniccontour-{old}-py3-none-any.whl"
+    new_wheel = f"soniccontour-{version}-py3-none-any.whl"
     replace(
         "README.md",
-        f"soniccontour-{old}-py3-none-any.whl",
-        f"soniccontour-{version}-py3-none-any.whl",
+        f"releases/download/v{old}/{old_wheel}",
+        f"releases/download/v{version}/{new_wheel}",
     )
+    replace("README.md", f"pip install ./{old_wheel}", f"pip install ./{new_wheel}")
     replace("docs/json.md", f"SonicContour {old} reads", f"SonicContour {version} reads")
     headings = re.findall(r"^## (.+)$", files["CHANGELOG.md"], re.MULTILINE)
     if not headings or headings[0] not in ("Unreleased", f"{version} — Unreleased"):
