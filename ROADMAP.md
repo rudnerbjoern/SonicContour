@@ -10,18 +10,35 @@ for published packages. Planned milestones depend on validation and review.
 | Milestone | Status | Scope |
 | --- | --- | --- |
 | 0.1.0 | Released | Analyze MP3s offline on Windows and Linux. Save tempo, key and intensity changes as JSON and query them by playback position. |
-| 0.2.0 | Implemented | [Faster analysis](#faster-analysis), reusable features, batch processing, optional caching and release automation. |
-| 0.3.0 | In progress | Add a [sorting score](#loudness-compensation) and [peak passage](#peak-energy), then validate them with listeners. |
-| 0.4.0 | Planned | Review [tempo and key estimates](#tempo-and-key-estimates) and calibrate confidence reporting. |
+| 0.2.0 | [Released](https://github.com/rudnerbjoern/SonicContour/releases/tag/v0.2.0) | [Faster analysis](#faster-analysis), reusable features, batch processing, optional caching and release automation. |
+| 0.3.0 | Implemented | [Multi-format analysis and library summaries](#music-library-and-individual-tracks), energy scores, listening room and interactive demo. |
+| 0.4.0 | Planned | Review [tempo and key estimates](#tempo-and-key-estimates), confidence and [energy calibration](#ongoing-listening-validation) on held-out music. |
 | 0.5.0 | Planned | Reduce [uncached analysis time](#uncached-analysis-time) for a four-minute track to under 500 ms. |
 | 1.0.0 | Planned | Define compatibility guarantees for the Python API, CLI and JSON format. Evaluate distribution through PyPI. |
 
 ## Music library and individual tracks
 
+The following capabilities are implemented for 0.3.0.
+
+- [x] Analyze mono and stereo MP3, WAV, FLAC, AIFF and Ogg Vorbis in the
+  same batch. Read [format, codec and bit depth](docs/json.md#file) from
+  the recording and keep earlier analysis files readable.
 - [x] Offer the same [compact catalog entry](docs/json.md#track-summary)
   in Python, the CLI, batch output and the listening room.
-- [x] Open the listening room in detailed analysis and load lighting
-  controls on demand.
+- [x] Report a separate [sorting score](#loudness-compensation) and locate
+  the [strongest 15 seconds](#peak-energy) of a recording.
+- [x] Open the [listening room](docs/listening.md) in detailed analysis mode.
+  Support blind comparisons, a local playback fallback and optional lighting.
+- [x] Share **Neon Tides** between the listening room and the interactive
+  [project site](README.md#github-pages). Provide local preview and downloads.
+
+### Publication and future formats
+
+- [ ] After the repository becomes public, [enable GitHub Pages](CONTRIBUTING.md#github-pages)
+  and verify playback, section jumps and downloads on the deployed site.
+  This is independent of the Python package release.
+- [ ] Evaluate AAC and ALAC, including M4A containers, on Windows and Linux.
+  Check decoder availability, metadata, timing and packaging before adding support.
 
 ## Faster analysis
 
@@ -49,12 +66,6 @@ on their existing scale. See [how the score works](docs/algorithms.md#sorting-by
   rhythm weights. Expose both scores in Python, JSON and the listening room.
 - [x] Check that the local curve, transition timing, held lighting stages
   and time at levels 9 and 10 match the original analysis at the same input level.
-- [ ] Use [blind reviews](docs/calibration.md) on fresh recordings to compare
-  both scores with listeners' judgments of whole-track intensity. Include quiet
-  masters where the sorting score can exceed the local peak.
-- [ ] Evaluate whether the reference works across different music collections.
-  Keep any changes to the local curve and upper scale subject to a separate
-  listening review.
 
 ## Peak energy
 
@@ -62,6 +73,19 @@ on their existing scale. See [how the score works](docs/algorithms.md#sorting-by
   [15-second passage](docs/algorithms.md#peak-energy) and its source times.
 - [x] Keep the result independent of overview spacing, lighting thresholds
   and the sorting score. Add a direct jump in the listening room.
+
+## Ongoing listening validation
+
+Continue these checks across releases. They inform future calibration and
+do not block 0.3.0. Keep the recordings used for validation separate from
+the music used to tune the analysis.
+
+- [ ] Collect [blind ratings](docs/calibration.md) on fresh recordings before
+  revealing either score. Compare the ratings with both whole-track scores
+  afterwards, including quiet masters where the sorting score can exceed
+  the local peak.
+- [ ] Check whether the loudness reference transfers across music collections.
+  Review changes to the local energy curve or upper scale separately.
 - [ ] Check whether listeners identify the same peak passages across styles,
   including short drops, long builds and recordings with several climaxes.
 
@@ -86,9 +110,9 @@ the baseline. Track peak memory alongside runtime on Windows and Linux.
 
 ## Optional MP3 tag writing
 
-- [ ] Let users write selected analysis results, such as BPM, key and overall
-  energy level, to ID3 tags in the original MP3 files. Keep analysis read-only
-  by default.
+- [ ] Start with optional ID3 updates for BPM, key and overall energy in MP3
+  files. Keep analysis read-only by default.
+- [ ] Assess equivalent metadata fields in other supported formats separately.
 - [ ] Preview proposed changes and let users choose which existing values to
   replace. Preserve the audio, artwork and unrelated tags.
 

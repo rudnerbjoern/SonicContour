@@ -75,12 +75,12 @@ The workflow keeps existing labels. It skips unrecognized prefixes and missing l
 Use the [release helper](scripts/prepare_release.py) from a Git checkout with
 `uv`, Git and the GitHub CLI. Record the changes under `## Unreleased` at the
 top of `CHANGELOG.md` before merging them into `main`. Use a new package
-version in `X.Y.Z` format. The examples below use 0.2.0.
+version in `X.Y.Z` format. The examples below use 0.3.0. Substitute the next unreleased version.
 
 ### Rehearse a release
 
 ```sh
-uv run --locked python scripts/prepare_release.py 0.2.0 --dry-run
+uv run --locked python scripts/prepare_release.py 0.3.0 --dry-run
 ```
 
 The helper clones the local commit at `HEAD` into a temporary directory.
@@ -101,11 +101,11 @@ From `main` at the same commit as `origin/main`, with the five release files
 clean and the GitHub CLI authenticated, run the following command.
 
 ```sh
-uv run --locked python scripts/prepare_release.py 0.2.0
+uv run --locked python scripts/prepare_release.py 0.3.0
 ```
 
 This command includes the checks above. After they pass, it creates
-`release/0.2.0`, commits only the tested files, verifies the commit tree,
+`release/0.3.0`, commits only the tested files, verifies the commit tree,
 pushes it to `origin` and opens a PR against `main`. The branch and tag must
 be unused. If a check fails before branch creation, fix the cause on the
 source branch and retry. After branch creation, inspect `git status` and the

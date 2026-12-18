@@ -34,7 +34,10 @@ The analysis reads a local [audio file](../README.md#supported-audio), leaves it
 from pathlib import Path
 from soniccontour import analyze_batch
 
-paths = sorted(p for p in Path("Music").rglob("*") if p.suffix.lower() == ".mp3" and p.is_file())
+extensions = {".mp3", ".wav", ".wave", ".flac", ".aif", ".aiff", ".aifc", ".ogg", ".oga"}
+paths = sorted(
+    p for p in Path("Music").rglob("*") if p.suffix.lower() in extensions and p.is_file()
+)
 for item in analyze_batch(paths, cache_dir=".music-cache"):
     if item.track is None:
         print(item.path, item.error)
@@ -42,6 +45,9 @@ for item in analyze_batch(paths, cache_dir=".music-cache"):
     entry = item.track.summary()
     print(item.path, entry.bpm, entry.key, entry.energy, entry.normalized_energy)
 ```
+
+The extension filter selects candidates. SonicContour checks the actual
+stream, so an unsupported codec such as Ogg Opus produces a per-file error.
 
 Use `entry.model_dump()` to pass the fields to a database adapter.
 Keep `item.path` as the source identifier. For previously analyzed files,

@@ -40,7 +40,7 @@ The preset file is a versioned reference for Python and manual entry. The
 listening room and CLI have no preset importer.
 
 For the electronic preset, run this command from the project root with an
-existing MP3 and a fresh output filename.
+existing [audio file](../../README.md#supported-audio) and a fresh output filename.
 
 ```sh
 uv run --locked soniccontour "song.mp3" --interval-s 1 --min-change 1 --min-beats 2 --persistent-beats 8 --lighting --hysteresis 0.30 -o "song.electronic.v1.json"
@@ -154,4 +154,4 @@ changes by that amount.
 
 The [track summaries](../json.md#energy) help select music. Use the live
 position and the local lighting timeline to drive the show. No preset sends
-OSC or DMX commands or changes an MP3.
+OSC or DMX commands or changes the source recording.
