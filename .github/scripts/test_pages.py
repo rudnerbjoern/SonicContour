@@ -62,6 +62,10 @@ def test_project_page(tmp_path: Path) -> None:
     assert 'download="SonicContour - Neon Tides.mp3"' in html
     links = _Links()
     links.feed(html)
+    assert "https://pypi.org/project/soniccontour/" in links.targets
+    assert "python -m pip install soniccontour" in html
+    assert 'soniccontour "SonicContour - Neon Tides.mp3" --summary' in html
+    assert 'analyze(<em>"SonicContour - Neon Tides.mp3"</em>)' in html
     repo = "https://github.com/rudnerbjoern/SonicContour/blob/main/"
     for target in links.targets:
         if target.startswith("#"):

@@ -1,9 +1,10 @@
 # SonicContour
 
-[![Latest release](https://img.shields.io/github/v/release/rudnerbjoern/SonicContour)](https://github.com/rudnerbjoern/SonicContour/releases/latest)
+[![PyPI version](https://img.shields.io/pypi/v/soniccontour)](https://pypi.org/project/soniccontour/)
+[![GitHub release downloads](https://img.shields.io/github/downloads/rudnerbjoern/SonicContour/total?label=GitHub%20downloads)](https://github.com/rudnerbjoern/SonicContour/releases)
 [![CI](https://github.com/rudnerbjoern/SonicContour/actions/workflows/checks.yml/badge.svg?branch=main)](https://github.com/rudnerbjoern/SonicContour/actions/workflows/checks.yml)
 [![Python 3.12+](https://img.shields.io/badge/python-3.12%2B-3776AB)](#install)
-[![GPL-3.0-only](https://img.shields.io/badge/license-GPL--3.0--only-blue)](LICENSE)
+[![GPL-3.0-only](https://img.shields.io/badge/license-GPL--3.0--only-blue)][license]
 
 *Discover the shape of music.*
 
@@ -12,9 +13,9 @@ Find the **BPM, musical key and overall energy** of a song or prepare a catalog
 for an entire music library. Save a compact JSON summary for each song or keep
 the full analysis to explore changes in tempo, key and intensity.
 
-**[Play the interactive demo](https://rudnerbjoern.github.io/SonicContour/#demo)** · **[Download the Python wheel][wheel]** · [Installation](#install) · [Python API](docs/python-api.md)
+**[Play the interactive demo](https://rudnerbjoern.github.io/SonicContour/#demo)** · **[Get SonicContour on PyPI](https://pypi.org/project/soniccontour/)** · [Installation](#install) · [Python API][python-api]
 
-[![Neon Tides in the listening room, with the waveform and energy changes aligned in time](docs/images/listening-room.png)](docs/listening.md)
+[![Neon Tides in the listening room, with the waveform and energy changes aligned in time](https://raw.githubusercontent.com/rudnerbjoern/SonicContour/main/docs/images/listening-room.png)][listening]
 
 Listen for the drop at **0:37.5** in *Neon Tides*. The web demo plays a
 pre-analyzed track. To explore your own music, open the
@@ -22,26 +23,26 @@ pre-analyzed track. To explore your own music, open the
 
 ## Install
 
-On Windows or Linux, use **Python 3.12 or newer** in a virtual environment.
-[Download the wheel][wheel] and run these commands in the download folder.
+On Windows or Linux, install the library and command-line tool from
+[PyPI](https://pypi.org/project/soniccontour/) in a virtual environment
+with **Python 3.12 or newer**.
 
 ```sh
-python -m pip install ./soniccontour-0.3.0-py3-none-any.whl
+python -m pip install soniccontour
 python -m soniccontour --help
 ```
 
-The wheel includes the Python library and CLI. For checksums, examples and
-the listening room, see the [GitHub release](https://github.com/rudnerbjoern/SonicContour/releases/latest).
-The audio backend needs a libsndfile build with the relevant codecs.
-
-[wheel]: https://github.com/rudnerbjoern/SonicContour/releases/download/v0.3.0/soniccontour-0.3.0-py3-none-any.whl
+The [latest GitHub release](https://github.com/rudnerbjoern/SonicContour/releases/latest)
+also provides the wheel, SHA-256 checksums and the source archive with the
+listening room and examples. The audio backend needs a libsndfile build
+with the relevant codecs.
 
 ## Supported audio
 
 Analyze mono or stereo **MP3, WAV, FLAC, AIFF and Ogg Vorbis** recordings.
 WAV and AIFF support integer PCM and floating-point audio. SonicContour
 identifies the stream by its contents and reads it directly. You can mix
-formats in one batch. The full [file metadata](docs/json.md#file) includes
+formats in one batch. The full [file metadata][json-file] includes
 the detected format, codec and bit depth when known.
 
 ## Analyze one song
@@ -79,13 +80,15 @@ soniccontour --batch "first.flac" "second.wav" --summary -o library.json
 
 Each entry contains the path, a summary and an error field. The batch keeps
 input order and reports unreadable files individually. Use
-[Python to scan a folder](docs/python-api.md#build-a-music-library) or
-[cache previous analyses](docs/performance.md#optional-result-cache)
+[Python to scan a folder][python-api-build-a-music-library] or
+[cache previous analyses][performance-optional-result-cache]
 for repeated imports. SonicContour leaves your recordings and their tags unchanged.
 
 ## Try it locally
 
-Use [uv](https://docs.astral.sh/uv/) in the repository root on Windows or Linux. The checkout pins Python 3.15.3 for development. Installation may download Python and packages. Analysis works offline.
+To generate the example recording, use [uv](https://docs.astral.sh/uv/)
+in a Git checkout or the extracted source archive. Installation may download
+Python and packages. Analysis works offline.
 
 ```sh
 uv sync --locked
@@ -121,14 +124,14 @@ for change in saved.upcoming_changes(time_s=5.0, lookahead_s=8.0):
 
 On the saved example the preview includes a drop at 8.16 seconds and a recovery at 10.17 seconds. Queries use seconds in the original file. After a seek or loop, supply the new position. No audio decoding is needed for saved results.
 
-For ambiguous rhythms, try `analyze("song.mp3", bpm_range=(160, 190))` to prefer a fast pulse. Use `analyze("song.mp3", bpm=174)` to supply a known source tempo. See the [tempo options](docs/python-api.md#tempo-selection).
+For ambiguous rhythms, try `analyze("song.mp3", bpm_range=(160, 190))` to prefer a fast pulse. Use `analyze("song.mp3", bpm=174)` to supply a known source tempo. See the [tempo options][python-api-tempo-selection].
 
 ## What the result contains
 
 - Main and average BPM, tempo steps and continuous accelerations or slowdowns. Use `track.at(time_s).bpm` for the local rate.
 - Musical key, Camelot codes, alternatives and uncalibrated quality scores.
-- [Peak energy](docs/algorithms.md#peak-energy) and the start and end of the strongest 15-second passage.
-- Original track energy, a [loudness-compensated sorting score](docs/algorithms.md#sorting-by-energy) and local levels from 1 to 10. Relative intensity and rhythmic activity range from 0 to 100.
+- [Peak energy][algorithms-peak-energy] and the start and end of the strongest 15-second passage.
+- Original track energy, a [loudness-compensated sorting score][algorithms-sorting-by-energy] and local levels from 1 to 10. Relative intensity and rhythmic activity range from 0 to 100.
 - Steps and ramps with timing, direction, magnitude, estimated persistence and rate where defined.
 - Long energy rises and falls alongside short transitions. Use `track.trend_at(time_s)` to check the direction during playback.
 - Duration, sample rate, bitrate, channel count, RMS, integrated loudness and sample peak.
@@ -139,7 +142,7 @@ Energy is a musical estimate. Close harmonies, half-time grooves, overlapping in
 
 ## Listen and mark changes
 
-The [listening room](docs/listening.md) is included in the source archive.
+The [listening room][listening] is included in the source archive.
 Extract the `.tar.gz` from the [latest release](https://github.com/rudnerbjoern/SonicContour/releases/latest)
 or use a Git checkout. Run this command with [uv](https://docs.astral.sh/uv/)
 from the project root.
@@ -163,31 +166,60 @@ MP3 and its analysis. The section labels come from the arrangement.
 SonicContour measures the tempo, key and energy directly from the recording.
 
 Generate the track locally with `uv run python -m examples.generate_house demo-house.mp3`.
-The [generator](examples/generate_house.py) synthesizes all instruments from
+The [generator][examples-generate_house.py] synthesizes all instruments from
 oscillators and seeded noise.
 
 Preview the site from a Git checkout with `uv run --locked python -m website.build`.
-Open the local URL printed in the terminal. See [site checks](CONTRIBUTING.md#github-pages)
+Open the local URL printed in the terminal. See [site checks][contributing-github-pages]
 for details on validating the generated files.
 
 ## Optional integrations
 
 Use the same analysis to synchronize a visual effect, choose a video edit
-point or [query the current position from djay](docs/integrations/djay-osc.md).
+point or [query the current position from djay][djay-osc].
 For lighting, select **Lighting levels** or **Light preview** in the listening
-room, call [lighting()](docs/python-api.md#lighting-controls) in Python or use
-[--lighting](docs/cli.md#lighting-export). The [A/B review](docs/calibration.md)
+room, call [lighting()][python-api-lighting-controls] in Python or use
+[--lighting][cli-lighting-export]. The [A/B review][calibration]
 compares both energy estimates and lighting timing. Hardware control stays
 in the receiving application.
 
 ## Guides
 
-- [Faster analysis, batch processing, caching and benchmarks](docs/performance.md)
-- [Command line](docs/cli.md) · [Python API](docs/python-api.md) · [JSON fields](docs/json.md) · [Schema](src/soniccontour/track.schema.json)
-- [djay Pro, OSC and lighting](docs/integrations/djay-osc.md) · [Runnable examples](examples/)
-- [Algorithms and limits](docs/algorithms.md) · [Architecture](docs/architecture.md) · [Acceptance tests](tests/README.md)
-- [Contributing and checks](CONTRIBUTING.md) · [Security](SECURITY.md) · [Roadmap](ROADMAP.md) · [Changelog](CHANGELOG.md)
+- [Faster analysis, batch processing, caching and benchmarks][performance]
+- [Command line][cli] · [Python API][python-api] · [JSON fields][json] · [Schema][src-soniccontour-track.schema.json]
+- [djay Pro, OSC and lighting][djay-osc] · [Runnable examples][examples]
+- [Algorithms and limits][algorithms] · [Architecture][architecture] · [Acceptance tests][tests-readme]
+- [Contributing and checks][contributing] · [Security][security] · [Roadmap][roadmap] · [Changelog][changelog]
 
 ## License
 
-SonicContour is licensed under the [GNU General Public License, version 3 only](LICENSE) (`GPL-3.0-only`). There is no warranty, to the extent permitted by law. See [components and licenses](docs/dependencies.md) for separate dependency terms.
+SonicContour is licensed under the [GNU General Public License, version 3 only][license] (`GPL-3.0-only`). There is no warranty, to the extent permitted by law. See [components and licenses][dependencies] for separate dependency terms.
+
+[license]: https://github.com/rudnerbjoern/SonicContour/blob/main/LICENSE
+[python-api]: https://github.com/rudnerbjoern/SonicContour/blob/main/docs/python-api.md
+[listening]: https://github.com/rudnerbjoern/SonicContour/blob/main/docs/listening.md
+[json-file]: https://github.com/rudnerbjoern/SonicContour/blob/main/docs/json.md#file
+[python-api-build-a-music-library]: https://github.com/rudnerbjoern/SonicContour/blob/main/docs/python-api.md#build-a-music-library
+[performance-optional-result-cache]: https://github.com/rudnerbjoern/SonicContour/blob/main/docs/performance.md#optional-result-cache
+[python-api-tempo-selection]: https://github.com/rudnerbjoern/SonicContour/blob/main/docs/python-api.md#tempo-selection
+[algorithms-peak-energy]: https://github.com/rudnerbjoern/SonicContour/blob/main/docs/algorithms.md#peak-energy
+[algorithms-sorting-by-energy]: https://github.com/rudnerbjoern/SonicContour/blob/main/docs/algorithms.md#sorting-by-energy
+[examples-generate_house.py]: https://github.com/rudnerbjoern/SonicContour/blob/main/examples/generate_house.py
+[contributing-github-pages]: https://github.com/rudnerbjoern/SonicContour/blob/main/CONTRIBUTING.md#github-pages
+[djay-osc]: https://github.com/rudnerbjoern/SonicContour/blob/main/docs/integrations/djay-osc.md
+[python-api-lighting-controls]: https://github.com/rudnerbjoern/SonicContour/blob/main/docs/python-api.md#lighting-controls
+[cli-lighting-export]: https://github.com/rudnerbjoern/SonicContour/blob/main/docs/cli.md#lighting-export
+[calibration]: https://github.com/rudnerbjoern/SonicContour/blob/main/docs/calibration.md
+[performance]: https://github.com/rudnerbjoern/SonicContour/blob/main/docs/performance.md
+[cli]: https://github.com/rudnerbjoern/SonicContour/blob/main/docs/cli.md
+[json]: https://github.com/rudnerbjoern/SonicContour/blob/main/docs/json.md
+[src-soniccontour-track.schema.json]: https://github.com/rudnerbjoern/SonicContour/blob/main/src/soniccontour/track.schema.json
+[examples]: https://github.com/rudnerbjoern/SonicContour/tree/main/examples/
+[algorithms]: https://github.com/rudnerbjoern/SonicContour/blob/main/docs/algorithms.md
+[architecture]: https://github.com/rudnerbjoern/SonicContour/blob/main/docs/architecture.md
+[tests-readme]: https://github.com/rudnerbjoern/SonicContour/blob/main/tests/README.md
+[contributing]: https://github.com/rudnerbjoern/SonicContour/blob/main/CONTRIBUTING.md
+[security]: https://github.com/rudnerbjoern/SonicContour/blob/main/SECURITY.md
+[roadmap]: https://github.com/rudnerbjoern/SonicContour/blob/main/ROADMAP.md
+[changelog]: https://github.com/rudnerbjoern/SonicContour/blob/main/CHANGELOG.md
+[dependencies]: https://github.com/rudnerbjoern/SonicContour/blob/main/docs/dependencies.md

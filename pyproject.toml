@@ -27,6 +27,13 @@ dependencies = [
     "pydantic>=2.11,<3",
 ]
 
+[project.urls]
+Homepage = "https://rudnerbjoern.github.io/SonicContour/"
+Documentation = "https://github.com/rudnerbjoern/SonicContour#guides"
+Source = "https://github.com/rudnerbjoern/SonicContour"
+Issues = "https://github.com/rudnerbjoern/SonicContour/issues"
+Changelog = "https://github.com/rudnerbjoern/SonicContour/blob/main/CHANGELOG.md"
+
 [project.scripts]
 soniccontour = "soniccontour.cli:main"
 
