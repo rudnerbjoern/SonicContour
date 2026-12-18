@@ -8,11 +8,26 @@ from unittest.mock import Mock, call
 
 import pytest
 import release
+import yaml
 
 _REPO = "example/soniccontour"
 _SHA = "1" * 40
 _TAG = "v2.3.4"
 _REF = [{"ref": f"refs/tags/{_TAG}"}]
+
+
+def test_release_workflow_uses_main_push() -> None:
+    """Keep deployment jobs off the pull request merge ref."""
+    path = Path(__file__).resolve().parents[1] / "workflows" / "release.yml"
+    workflow = yaml.load(path.read_text(encoding="utf-8"), Loader=yaml.BaseLoader)
+    events = workflow["on"]
+    assert set(events) == {"push", "workflow_dispatch"}
+    assert events["push"] == {"branches": ["main"], "paths": ["pyproject.toml"]}
+    assert workflow["env"]["RELEASE_SHA"] == "${{ github.sha }}"
+    jobs = workflow["jobs"]
+    assert "needs.prepare.outputs.tag != ''" in jobs["publish"]["if"]
+    for index in ("testpypi", "pypi"):
+        assert jobs[index]["environment"]["name"] == index
 
 
 @pytest.fixture
@@ -25,15 +40,11 @@ def gh(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> Mock:
         "GH_REPO": _REPO,
         "RELEASE_TAG": _TAG,
         "RUNNER_TEMP": str(tmp_path),
-        "GITHUB_HEAD_REF": "release/2.3.4",
-        "GITHUB_EVENT_NAME": "pull_request",
-        "GITHUB_EVENT_PATH": "event.json",
+        "GITHUB_REF": "refs/heads/main",
+        "GITHUB_EVENT_NAME": "push",
         "GITHUB_OUTPUT": "outputs",
     }.items():
         monkeypatch.setenv(name, value)
-    Path("event.json").write_text(
-        json.dumps({"pull_request": {"number": 7, "head": {"sha": "abc"}}})
-    )
     Path("pyproject.toml").write_text('[project]\nname="soniccontour"\nversion="2.3.4"\n')
     Path(".github").mkdir()
     Path(".github/release-notes.md").write_text("Install soniccontour-VERSION")
@@ -41,6 +52,26 @@ def gh(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> Mock:
     for ext in ("-py3-none-any.whl", ".tar.gz"):
         Path("release-assets", "soniccontour-2.3.4" + ext).write_bytes(b"test package")
     return client
+
+
+def _pulls(
+    branch: str = "release/2.3.4",
+    repo: str = _REPO,
+    sha: str = _SHA,
+    base: str = "main",
+    merged: bool = True,
+) -> str:
+    return json.dumps(
+        [
+            {
+                "number": 7,
+                "head": {"sha": "abc", "ref": branch, "repo": {"full_name": repo}},
+                "base": {"ref": base},
+                "merged_at": "2026-01-01T10:00:00Z" if merged else None,
+                "merge_commit_sha": sha,
+            }
+        ]
+    )
 
 
 def _pr(conclusion: str) -> str:
@@ -80,15 +111,23 @@ def _runs(sha: str = _SHA, event: str = "push", conclusion: str = "success") -> 
 def test_release_pr_waits_for_exact_main_commit(gh: Mock, monkeypatch: pytest.MonkeyPatch) -> None:
     pause = Mock()
     monkeypatch.setattr(release.time, "sleep", pause)
-    gh.side_effect = [_pr("SUCCESS"), "[]", _runs("wrong"), _runs(event="pull_request"), _runs()]
+    gh.side_effect = [
+        _pulls(),
+        _pr("SUCCESS"),
+        "[]",
+        _runs("wrong"),
+        _runs(event="pull_request"),
+        _runs(),
+    ]
     release.prepare(_SHA)
+    assert gh.call_args_list[0] == call("api", f"repos/{_REPO}/commits/{_SHA}/pulls")
     assert pause.call_count == 2
     assert Path("outputs").read_text().splitlines() == ["tag=v2.3.4", "run_id=42"]
 
 
 @pytest.mark.parametrize("conclusion", ["FAILURE", "SKIPPED", "CANCELLED"])
 def test_failed_pr_stops_release(gh: Mock, conclusion: str) -> None:
-    gh.return_value = _pr(conclusion)
+    gh.side_effect = [_pulls(), _pr(conclusion)]
     with pytest.raises(SystemExit, match="PR checks"):
         release.prepare(_SHA)
     assert not Path("outputs").exists()
@@ -104,9 +143,52 @@ def test_manual_release_requires_checks(gh: Mock, monkeypatch: pytest.MonkeyPatc
     assert "run_id=42" in Path("outputs").read_text()
 
 
-def test_wrong_release_version(gh: Mock, monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setenv("GITHUB_HEAD_REF", "release/2.3.5")
+def test_wrong_release_version(gh: Mock) -> None:
+    gh.side_effect = [_pulls("release/2.3.5"), _pr("SUCCESS")]
     with pytest.raises(SystemExit, match="release/2.3.4"):
+        release.prepare(_SHA)
+    assert not Path("outputs").exists()
+
+
+@pytest.mark.parametrize(
+    "pulls",
+    [
+        "[]",
+        _pulls("fix/docs"),
+        _pulls(repo="fork/project"),
+        _pulls(sha="wrong"),
+        _pulls(base="dev"),
+        _pulls(merged=False),
+    ],
+)
+def test_skip_unrelated_push(gh: Mock, pulls: str) -> None:
+    gh.return_value = pulls
+    release.prepare(_SHA)
+    assert gh.call_count == 1
+    assert not Path("outputs").exists()
+
+
+def test_reject_ambiguous_release(gh: Mock) -> None:
+    gh.return_value = json.dumps(json.loads(_pulls()) * 2)
+    with pytest.raises(SystemExit, match="Ambiguous"):
+        release.prepare(_SHA)
+
+
+@pytest.mark.parametrize(
+    ("event", "ref"),
+    [
+        ("pull_request", "refs/heads/main"),
+        ("pull_request", "refs/pull/17/merge"),
+        ("workflow_dispatch", "refs/heads/dev"),
+        ("push", "refs/tags/v2.3.4"),
+    ],
+)
+def test_require_main_deployment(
+    gh: Mock, monkeypatch: pytest.MonkeyPatch, event: str, ref: str
+) -> None:
+    monkeypatch.setenv("GITHUB_EVENT_NAME", event)
+    monkeypatch.setenv("GITHUB_REF", ref)
+    with pytest.raises(SystemExit, match="on main"):
         release.prepare(_SHA)
     gh.assert_not_called()
 

@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Publish merged releases from `main` so protected TestPyPI and PyPI environments accept the deployment. Regression tests cover release PRs, unrelated pushes and rejected deployment refs.
+
 ## 0.4.0 — 2026-12-18
 
 - Stabilize listening room tests by checking rejected requests before uploading audio or JSON.
