@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Stabilize listening room tests by checking rejected requests before uploading audio or JSON.
 - Explore *Neon Tides* in the [online demo](https://rudnerbjoern.github.io/SonicContour/#demo) without installing SonicContour. The [virtual stage guide](docs/integrations/lighting-plan-v1.md) explains how each fixture group responds to the music.
 - Publish the GitHub release wheel and source archive to TestPyPI, then verify both SHA-256 checksums before publishing to PyPI. Automated tests cover conflicting files and incomplete uploads.
 - Keep the README wheel download link and installation command in sync with each release. Regression tests check both version references.
