@@ -16,15 +16,36 @@ _TAG = "v2.3.4"
 _REF = [{"ref": f"refs/tags/{_TAG}"}]
 
 
-def test_release_workflow_uses_main_push() -> None:
+def test_release_workflow_requires_completed_main_push() -> None:
     """Keep deployment jobs off the pull request merge ref."""
     path = Path(__file__).resolve().parents[1] / "workflows" / "release.yml"
     workflow = yaml.load(path.read_text(encoding="utf-8"), Loader=yaml.BaseLoader)
     events = workflow["on"]
-    assert set(events) == {"push", "workflow_dispatch"}
-    assert events["push"] == {"branches": ["main"], "paths": ["pyproject.toml"]}
-    assert workflow["env"]["RELEASE_SHA"] == "${{ github.sha }}"
+    assert set(events) == {"workflow_run", "workflow_dispatch"}
+    assert events["workflow_run"] == {
+        "workflows": ["Check SonicContour"],
+        "branches": ["main"],
+        "types": ["completed"],
+    }
+    assert (
+        workflow["env"]["RELEASE_SHA"] == "${{ github.event.workflow_run.head_sha || github.sha }}"
+    )
     jobs = workflow["jobs"]
+    gate = jobs["prepare"]["if"]
+    for condition in (
+        "event == 'push'",
+        "head_branch == 'main'",
+        "conclusion == 'success'",
+        "head_repository.full_name == github.repository",
+    ):
+        assert f"github.event.workflow_run.{condition}" in gate
+    validate = jobs["prepare"]["steps"][-1]
+    assert validate["env"]["CHECKS_RUN_ID"] == "${{ github.event.workflow_run.id }}"
+    assert "steps.metadata.outputs.changed == 'true'" in validate["if"]
+    for job in jobs.values():
+        for step in job["steps"]:
+            if step.get("uses", "").startswith("actions/checkout@"):
+                assert step["with"]["ref"] == "${{ env.RELEASE_SHA }}"
     assert "needs.prepare.outputs.tag != ''" in jobs["publish"]["if"]
     for index in ("testpypi", "pypi"):
         assert jobs[index]["environment"]["name"] == index
@@ -41,7 +62,8 @@ def gh(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> Mock:
         "RELEASE_TAG": _TAG,
         "RUNNER_TEMP": str(tmp_path),
         "GITHUB_REF": "refs/heads/main",
-        "GITHUB_EVENT_NAME": "push",
+        "GITHUB_EVENT_NAME": "workflow_run",
+        "CHECKS_RUN_ID": "42",
         "GITHUB_OUTPUT": "outputs",
     }.items():
         monkeypatch.setenv(name, value)
@@ -108,21 +130,33 @@ def _runs(sha: str = _SHA, event: str = "push", conclusion: str = "success") -> 
     )
 
 
-def test_release_pr_waits_for_exact_main_commit(gh: Mock, monkeypatch: pytest.MonkeyPatch) -> None:
-    pause = Mock()
-    monkeypatch.setattr(release.time, "sleep", pause)
-    gh.side_effect = [
-        _pulls(),
-        _pr("SUCCESS"),
-        "[]",
-        _runs("wrong"),
-        _runs(event="pull_request"),
-        _runs(),
-    ]
+def test_release_uses_triggering_run_without_waiting(gh: Mock) -> None:
+    gh.side_effect = [_pulls(), _pr("SUCCESS"), "[]", _runs()]
     release.prepare(_SHA)
     assert gh.call_args_list[0] == call("api", f"repos/{_REPO}/commits/{_SHA}/pulls")
-    assert pause.call_count == 2
+    assert gh.call_count == 4
     assert Path("outputs").read_text().splitlines() == ["tag=v2.3.4", "run_id=42"]
+
+
+@pytest.mark.parametrize(
+    "runs",
+    [
+        _runs("wrong"),
+        _runs(event="pull_request"),
+        _runs(event="workflow_dispatch"),
+        _runs(conclusion="failure"),
+        _runs().replace("completed", "in_progress"),
+        _runs().replace("42", "43"),
+        _runs().replace(_REPO, "fork/project"),
+        _runs().replace('"main"', '"dev"'),
+    ],
+)
+def test_untrusted_or_incomplete_run_stops_immediately(gh: Mock, runs: str) -> None:
+    gh.side_effect = [_pulls(), _pr("SUCCESS"), "[]", runs]
+    with pytest.raises(SystemExit, match="main checks"):
+        release.prepare(_SHA)
+    assert gh.call_count == 4
+    assert not Path("outputs").exists()
 
 
 @pytest.mark.parametrize("conclusion", ["FAILURE", "SKIPPED", "CANCELLED"])
@@ -180,7 +214,8 @@ def test_reject_ambiguous_release(gh: Mock) -> None:
         ("pull_request", "refs/heads/main"),
         ("pull_request", "refs/pull/17/merge"),
         ("workflow_dispatch", "refs/heads/dev"),
-        ("push", "refs/tags/v2.3.4"),
+        ("push", "refs/heads/main"),
+        ("workflow_run", "refs/tags/v2.3.4"),
     ],
 )
 def test_require_main_deployment(

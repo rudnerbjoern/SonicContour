@@ -8,21 +8,21 @@ on:
         type: choice
         options: [testpypi, pypi, full-release]
         required: true
-  # Protected publishing environments require a branch deployment from main.
-  push:
+  workflow_run:
+    workflows: [Check SonicContour]
+    types: [completed]
     branches: [main]
-    paths: [pyproject.toml]
 
 permissions:
   contents: read
   actions: read
 
 concurrency:
-  group: release-${{ github.sha }}
+  group: release-${{ github.event.workflow_run.head_sha || github.sha }}
   cancel-in-progress: false
 
 env:
-  RELEASE_SHA: ${{ github.sha }}
+  RELEASE_SHA: ${{ github.event.workflow_run.head_sha || github.sha }}
   GH_REPO: ${{ github.repository }}
 
 jobs:
@@ -30,9 +30,15 @@ jobs:
     name: Validate release and find tested packages
     if: >-
       github.ref == 'refs/heads/main' &&
-      (github.event_name == 'push' || inputs.index == 'full-release')
+      ((github.event_name == 'workflow_run' &&
+      github.event.workflow_run.event == 'push' &&
+      github.event.workflow_run.head_branch == 'main' &&
+      github.event.workflow_run.head_repository.full_name == github.repository &&
+      github.event.workflow_run.path == '.github/workflows/checks.yml' &&
+      github.event.workflow_run.conclusion == 'success') ||
+      (github.event_name == 'workflow_dispatch' && inputs.index == 'full-release'))
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 5
     permissions:
       contents: read
       actions: read
@@ -47,11 +53,22 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ env.RELEASE_SHA }}
+          fetch-depth: 2
           persist-credentials: false
+      - name: Check for a package metadata change
+        id: metadata
+        if: github.event_name == 'workflow_run'
+        run: |
+          changed=$(git diff --name-only HEAD^ HEAD -- pyproject.toml)
+          if [[ -n "$changed" ]]; then
+            echo "changed=true" >> "$GITHUB_OUTPUT"
+          fi
       - name: Verify the version, PR and trusted main checks
         id: validate
+        if: github.event_name == 'workflow_dispatch' || steps.metadata.outputs.changed == 'true'
         env:
           GH_TOKEN: ${{ github.token }}
+          CHECKS_RUN_ID: ${{ github.event.workflow_run.id }}
         run: python3 -I .github/scripts/release.py prepare
 
   publish:
@@ -110,6 +127,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          ref: ${{ env.RELEASE_SHA }}
           persist-credentials: false
           sparse-checkout: .github/scripts
       - name: Verify original files and select missing uploads
@@ -162,6 +180,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          ref: ${{ env.RELEASE_SHA }}
           persist-credentials: false
           sparse-checkout: .github/scripts
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
@@ -209,6 +228,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          ref: ${{ env.RELEASE_SHA }}
           persist-credentials: false
           sparse-checkout: .github/scripts
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
