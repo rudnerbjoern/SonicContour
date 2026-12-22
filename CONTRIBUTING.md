@@ -12,7 +12,8 @@ To enable the local checks before committing, run `uv run pre-commit install` in
 uv sync --locked
 uv run ruff check .
 uv run ruff format --check .
-uv run pyright
+uv run --locked pyright --pythonplatform Windows
+uv run --locked pyright --pythonplatform Linux
 uv run pytest --cov=soniccontour --cov-report=term-missing --cov-fail-under=90
 uv build
 ```

@@ -6,7 +6,6 @@ import sys
 from collections.abc import Generator, Sequence
 from contextlib import contextmanager
 from typing import IO
-from uuid import uuid4
 
 import numpy as np
 
@@ -64,12 +63,17 @@ def _read(
 
 def request(data: AudioArray | FeatureArray, rate: int, rms: float) -> Output:
     """Ask the parent for a single GPU operation while retaining the CPU input."""
+    mapping = None
+    if sys.platform == "win32":
+        from uuid import uuid4
+
+        mapping = uuid4().hex
     job = _Job(
         rows=data.shape[0],
         columns=data.shape[1],
         rate=rate,
         rms=rms,
-        mapping=uuid4().hex if sys.platform == "win32" else None,
+        mapping=mapping,
     )
     with _mapping(job) as shared:
         writer = sys.stdout.buffer
