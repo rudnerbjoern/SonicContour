@@ -1,10 +1,10 @@
 # SPDX-License-Identifier: GPL-3.0-only
-"""Test batch scheduling with deterministic memory budgets on either host OS."""
+"""Test batch scheduling with deterministic memory budgets on each host OS."""
 
 import ctypes
 import sys
 from pathlib import Path
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 import pytest
 
@@ -86,6 +86,43 @@ def test_linux_unknown_memory(tmp_path: Path, contents: str | None) -> None:
     if contents is not None:
         (tmp_path / "meminfo").write_text(contents, encoding="ascii")
     _check_workers(tmp_path, "linux", 1)
+
+
+@pytest.mark.parametrize("page_size", [4096, 16384])
+def test_macos_memory(tmp_path: Path, page_size: int) -> None:
+    """Free plus inactive pages provide 2 GiB. Active pages stay reserved."""
+    lib = Mock()
+    lib.getpagesize.return_value = page_size
+    lib.mach_host_self.return_value = 11
+
+    def report(host: int, flavor: int, pages: ctypes.Array[ctypes.c_uint], count: object) -> int:
+        assert (host, flavor) == (11, 4)
+        pages[0] = 512 * _MIB // page_size
+        pages[1] = 4096 * _MIB // page_size
+        pages[2] = 1536 * _MIB // page_size
+        return 0
+
+    lib.host_statistics64.side_effect = report
+    with patch.object(resources, "_mach_api", return_value=(lib, 7)):
+        _check_workers(tmp_path, "darwin", 3)
+    assert lib.mach_port_deallocate.call_count == lib.mach_host_self.call_count
+    lib.mach_port_deallocate.assert_called_with(7, 11)
+
+
+def test_macos_unknown_memory(tmp_path: Path) -> None:
+    lib = Mock()
+    lib.mach_host_self.return_value = 11
+    lib.host_statistics64.return_value = 1
+    with patch.object(resources, "_mach_api", return_value=(lib, 7)):
+        _check_workers(tmp_path, "darwin", 1)
+    lib.mach_port_deallocate.assert_called_with(7, 11)
+    with patch.object(resources, "_mach_api", side_effect=OSError):
+        _check_workers(tmp_path, "darwin", 1)
+
+
+@pytest.mark.skipif(sys.platform != "darwin", reason="Requires native Mach counters")
+def test_native_macos_memory() -> None:
+    assert resources.available_bytes() > 0
 
 
 def test_unknown_platform(tmp_path: Path) -> None:

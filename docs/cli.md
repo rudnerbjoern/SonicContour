@@ -1,6 +1,6 @@
 # Command-line interface
 
-The console command and `python -m soniccontour` expose the same interface on Windows and Linux.
+The console command and `python -m soniccontour` expose the same interface on Windows, Linux and macOS. On Apple silicon, use `--device auto` or `--device cpu`.
 
 Inputs can be mono or stereo MP3, PCM or floating-point WAV and AIFF, FLAC,
 or Ogg Vorbis. A batch can contain different formats. Other codecs such

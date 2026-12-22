@@ -23,7 +23,7 @@ pre-analyzed track. To explore your own music, open the
 
 ## Install
 
-On Windows or Linux, install the library and command-line tool from
+On Windows, Linux or macOS with Apple silicon, install the library and command-line tool from
 [PyPI](https://pypi.org/project/soniccontour/) in a virtual environment
 with **Python 3.12 or newer**.
 
@@ -37,7 +37,8 @@ also provides the wheel, SHA-256 checksums and the source archive with the
 listening room and examples. The audio backend needs a libsndfile build
 with the relevant codecs.
 
-For optional [NVIDIA CUDA acceleration][performance],
+On macOS, use the standard CPU installation. For optional [NVIDIA CUDA acceleration][performance]
+on Windows or Linux,
 install `soniccontour[cuda]` with a CUDA 13 compatible driver.
 
 ## Supported audio

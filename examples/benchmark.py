@@ -57,10 +57,12 @@ def peak_mib() -> float | None:
             wintypes.HANDLE(-1), ctypes.byref(c), ctypes.sizeof(c)
         ):
             return round(c.peak / 2**20, 1)
-    if sys.platform == "linux":
+    if sys.platform in {"linux", "darwin"}:
         import resource
 
-        return round(resource.getrusage(resource.RUSAGE_SELF).ru_maxrss / 1024, 1)
+        # Darwin reports bytes and Linux reports KiB.
+        divisor = 1024**2 if sys.platform == "darwin" else 1024
+        return round(resource.getrusage(resource.RUSAGE_SELF).ru_maxrss / divisor, 1)
     return None
 
 
@@ -123,11 +125,15 @@ def measure(path: Path, folder: Path, count: int, workers: int) -> None:
 
     with patch.object(listen, "_waveform", timed_waveform):
         start = perf_counter()
-        current = json.loads(review(path, sc.Settings(), 0.2))
+        current = review(path, sc.Settings(), 0.2)
+        if isinstance(current, bytes):
+            current = json.loads(current)
         record("listening_with_waveform", start)
     stats["waveform_sha256"] = hashlib.sha256(json.dumps(current["waveform"]).encode()).hexdigest()
     start = perf_counter()
-    again = json.loads(review(path, settings, 0.2))
+    again = review(path, settings, 0.2)
+    if isinstance(again, bytes):
+        again = json.loads(again)
     record("listening_reanalysis", start)
     assert current["waveform"] == again["waveform"]
     stats["adjusted_sha256"] = digest(sc.Track.model_validate(again["track"]))

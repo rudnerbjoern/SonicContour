@@ -5,7 +5,8 @@ settings, or enable a disk cache for repeated runs with the same options.
 
 ## NVIDIA CUDA
 
-CPU analysis is available in the base package. On a machine with a CUDA 13
+CPU analysis is available in the base package, including on Apple silicon.
+On Windows or Linux with a CUDA 13
 compatible NVIDIA driver, install the optional CuPy runtime with
 `python -m pip install "soniccontour[cuda]"`. In a checkout, use
 `uv sync --locked --extra cuda` and include `--extra cuda` in subsequent
@@ -209,7 +210,11 @@ estimated 128 MiB plus 24 bytes per decoded sample across channels, with
 a minimum of 512 MiB. Before admitting more files in input order, it checks
 outstanding reservations against current available memory. Windows uses the
 lower of available RAM and commit headroom. Linux also checks the root
-cgroup v2 memory limit when present. Unknown budgets fall back to one file
+cgroup v2 memory limit when present. On macOS, the scheduler estimates
+available memory from free and inactive Mach pages using the system page
+size. This is a shared budget on Apple silicon. Inactive pages may take
+time to reclaim. Swap space does not increase the estimate.
+Unknown budgets fall back to one file
 at a time. One recording can always run, even if its estimate exceeds the
 budget. Long tracks can still exhaust memory. The list retains all results,
 so split very large collections into smaller batches.
@@ -234,7 +239,7 @@ the public defaults, including pool startup and shutdown. Process trials
 leave CPU and peak memory fields null because parent counters exclude children.
 Each JSON line reports a trial or a summary. Compare the actual worker
 `limit` with the request, available memory before analysis (`available_mib`)
-and peak resident memory including imports (`peak_mib`, Windows and Linux).
+and peak resident memory including imports (`peak_mib`, Windows, Linux and macOS).
 `cpu_cores` divides process CPU seconds by elapsed seconds. A value of 2
 means two logical CPUs busy on average. Summary speedups use median elapsed
 time relative to the first requested worker count.

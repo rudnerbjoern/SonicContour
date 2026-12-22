@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Support CPU analysis on macOS with Apple silicon. Batch scheduling uses native memory statistics, and benchmarks report peak memory in MiB and read current listening room results.
 - Keep a CLI worker running with `--serve` to reuse CPU pools and warm up optional CUDA across JSON Lines requests. Python and C# examples demonstrate library imports.
 - Accelerate loudness, resampling, spectra and local tempo correlations with optional NVIDIA CUDA. Python and the CLI support automatic, CPU and CUDA modes with separate cache entries. Python applications can warm up a shared GPU worker in the background, reuse it across batches and release it explicitly or after an idle timeout. The listening room lets you switch devices and compare CPU and CUDA analysis times on the same recording.
 - Speed up large uncached batches with reusable worker processes and per-file memory checks. Select threads or processes in Python or the CLI. The MP3 benchmark compares automatic scheduling with fixed worker limits and checks ordered results against full analysis JSON.
