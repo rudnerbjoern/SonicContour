@@ -2,9 +2,31 @@
 
 Read [the analysis methods](docs/algorithms.md) and [architecture](docs/architecture.md) before changing behavior. Keep the public library independent of players, networks and lighting hardware. Explain changes to the project owner in German. Write code, messages and repository documentation in English.
 
-## Explicit approval required for Git and GitHub changes
+## Git and GitHub approvals
 
-- Never perform any local or remote Git mutation without the owner's prior explicit approval for that action and target. Only read-only inspection is allowed by default.
+### Synchronizing local main
+
+When the owner requests a local sync of `main`, perform the following actions as needed without asking for separate approval.
+
+1. Fetch only `main` from `origin` with `git fetch --no-tags --no-prune origin refs/heads/main:refs/remotes/origin/main`.
+2. Switch to the existing local `main` branch with `git switch main`.
+3. Update local `main` with `git merge --ff-only origin/main`.
+
+Preserve local changes and the index. If the switch is blocked or a fast-forward is impossible, stop and explain the blocker. Verify the current branch and compare `HEAD` with `origin/main` after syncing.
+
+### Owner-requested commits and pushes
+
+The owner's explicit request to commit or push is approval for the requested action. Do not ask for a separate confirmation of the files, commit message or destination when the task and target are clear.
+
+- A commit request includes staging the relevant changes and creating the necessary commits. A commit alone does not authorize a push.
+- A push request covers the requested commits on the identified remote branch. A request to deliver commits to an existing pull request includes staging, committing and pushing to its head branch.
+- When asked to monitor and fix CI on that pull request, continue reviewing, testing, committing and pushing related fixes until the checks pass or a blocker requires the owner. No further confirmation is needed for each iteration.
+- Verify the target from the request and repository state. Preserve unrelated work and staged changes. Only use ordinary pushes to the intended feature branch. Ask if the target or scope is ambiguous.
+- Keep the public content review and commit message checks below. Report the resulting commits, destination and verification status to the owner.
+
+### All other Git and GitHub changes
+
+- Outside the exceptions above, never perform any local or remote Git mutation without the owner's prior explicit approval for that action and target. Only read-only inspection is allowed by default.
 - This includes staging, unstaging, committing, switching or changing branches, fetching, pulling, pushing, merging, rebasing, resetting, restoring, stashing, and changing tags, worktrees, remotes or Git configuration.
 - The same rule applies to GitHub changes, including pull requests, repository settings, workflow runs, releases, deployments and package publication.
 - State the proposed actions and targets and wait for explicit approval. A general task request, tool access, authentication or approval of a different action grants no permission. A single approval covers only the actions explicitly listed and approved.
@@ -15,7 +37,7 @@ Read [the analysis methods](docs/algorithms.md) and [architecture](docs/architec
 - Never put temporary working documents, internal status reports, private instructions, setup checklists, draft announcements or meeting notes under version control. Keep them outside the checkout. Use the ignored `.local-work/` directory only when a local workspace file is necessary.
 - Document lasting behavior for users and contributors. Keep public milestones and release notes focused on outcomes. Exclude one-time setup details, internal decisions, progress logs and unpublished drafts.
 - Before staging, inspect every candidate file for its intended audience. Before publishing, review all outgoing commits, filenames, diffs, messages, PR text and applicable archives. Check the full history being published, including files removed in later commits.
-- Show the owner the exact proposed changes and destinations before requesting publication approval. Exclude anything with an unclear audience until the owner explicitly approves its public disclosure. Ignore rules alone cannot protect tracked files or release artifacts.
+- When separate publication approval is required, show the owner the exact proposed changes and destinations before requesting it. Exclude anything with an unclear audience until the owner explicitly approves its public disclosure. Ignore rules alone cannot protect tracked files or release artifacts.
 
 ## Engineering standards
 
