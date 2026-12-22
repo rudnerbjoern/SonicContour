@@ -10,8 +10,20 @@ from .analyzer import analyze_file
 def main() -> None:
     for line in sys.stdin.buffer:
         task = Request.model_validate_json(line)
+        compute = None
+        if task.accelerated:
+            from ._device_pipe import request
+
+            compute = request
         try:
-            result = analyze_file(task.path, task.settings, task.cache_dir, parallel=False)
+            result = analyze_file(
+                task.path,
+                task.settings,
+                task.cache_dir,
+                parallel=False,
+                compute=compute,
+                fallback=task.fallback,
+            )
         except (OSError, ValueError) as error:
             result = str(error)
         # Match Track.to_json() so optional fields stay unset in the parent.

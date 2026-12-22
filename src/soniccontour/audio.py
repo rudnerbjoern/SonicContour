@@ -78,6 +78,14 @@ def measure(path: Path, data: AudioArray, rate: int, rms: float, info: StreamInf
     duration = len(data) / rate
     # Integrated loudness requires at least one 400 ms block.
     loudness = pyln.Meter(rate).integrated_loudness(data) if duration >= 0.4 else None
+    return measured_file(path, data, rate, rms, info, loudness)
+
+
+def measured_file(
+    path: Path, data: AudioArray, rate: int, rms: float, info: StreamInfo, loudness: float | None
+) -> AudioFile:
+    """Combine native sample statistics and optional integrated LUFS."""
+    duration = len(data) / rate
     return AudioFile(
         name=path.name,
         title=info.title,
@@ -146,11 +154,20 @@ def rhythm_features(y: AudioArray) -> tuple[AudioArray, FeatureArray]:
     ndarray
         One float64 onset strength per frame.
     """
+    return rhythm_from_spectra(spectra(y, _RHYTHM_FRAME, RATE // FPS, _RHYTHM_FRAME))
+
+
+def batches(matrix: AudioArray) -> Iterator[AudioArray]:
+    for start in range(0, len(matrix), _SPECTRUM_BATCH):
+        yield matrix[start : start + _SPECTRUM_BATCH]
+
+
+def rhythm_from_spectra(magnitudes: Iterator[AudioArray]) -> tuple[AudioArray, FeatureArray]:
     # Positive spectral changes in seven frequency bands, plus band powers.
     powers: list[AudioArray] = []
     flux_batches: list[AudioArray] = []
     previous = None
-    for mag in spectra(y, _RHYTHM_FRAME, RATE // FPS, _RHYTHM_FRAME):
+    for mag in magnitudes:
         # One-sided power normalization for a 512-sample Hann window.
         band_power = np.add.reduceat(mag**2, _BAND_EDGES, axis=1) / (256 * 192)
         powers.append(np.asarray(band_power, dtype=np.float32))

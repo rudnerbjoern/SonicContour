@@ -39,13 +39,25 @@ def _contours() -> str:
 def _curve(track: Track) -> str:
     """Map source seconds and levels 1–10 to a 1000 by 100 plot."""
     duration = track.file.duration_s
-    times = {p.time for p in track.energy.flow} | {0.0, duration}
+    times = {p.time for p in track.energy.flow}
+    edges = {0.0, duration}
     for change in track.energy.changes:
-        times.update((change.start_s, change.end_s))
+        edges.update((change.start_s, change.end_s))
         if change.kind == "step":
-            times.add(max(0.0, change.start_s - 0.00001))
+            edges.add(max(0.0, change.start_s - 0.00001))
+            # A nearby overview sample can still reflect the opposite side of
+            # the step. Prefer the measured edge in that half-sample window.
+            for point in track.energy.flow:
+                offset = point.time - change.start_s
+                if abs(offset) >= track.settings.interval_s / 2:
+                    continue
+                before = abs(point.level - change.before)
+                after = abs(point.level - change.after)
+                if (offset > 0 and before < after) or (offset < 0 and after < before):
+                    times.discard(point.time)
     return " ".join(
-        f"{1000 * t / duration:.2f},{(10 - track.at(t).level) * 100 / 9:.2f}" for t in sorted(times)
+        f"{1000 * t / duration:.2f},{(10 - track.at(t).level) * 100 / 9:.2f}"
+        for t in sorted(times | edges)
     )
 
 

@@ -6,6 +6,7 @@ from typing import Literal
 import numpy as np
 from scipy import ndimage, signal
 
+from ._device import Compute
 from .audio import FPS, AudioArray, FeatureArray
 from .models import Settings, Tempo, TempoSection
 
@@ -32,16 +33,20 @@ _DISTANCES = tuple(_LAGS * i for i in range(1, len(_LAG_WEIGHTS) + 1))
 _PRIOR = np.exp(-0.5 * (np.log2(_TEMPI / 120) / 0.77) ** 2)
 
 
-def _pulse(onset: FeatureArray) -> tuple[float | None, float]:
+def _pulse(
+    onset: FeatureArray, correlation: FeatureArray | None = None
+) -> tuple[float | None, float]:
     """Estimate dominant BPM and normalized periodicity evidence."""
     if len(onset) < FPS * 2 or np.max(onset) < 0.12:
         return None, 0.0
     if len(signal.find_peaks(onset, height=0.15, distance=FPS // 5)[0]) < 4:
         return None, 0.0
     # Autocorrelation at multiple beat distances helps reject subdivisions.
-    centered = onset - onset.mean()
-    ac = signal.correlate(centered, centered, method="fft")
-    ac = ac[len(onset) - 1 :]
+    if correlation is not None:
+        ac = correlation
+    else:
+        centered = onset - onset.mean()
+        ac = signal.correlate(centered, centered, method="fft")[len(onset) - 1 :]
     if ac[0] < 1e-6:
         return None, 0.0
     ac = ndimage.gaussian_filter1d(ac / ac[0], 1)
@@ -313,9 +318,11 @@ def window_beats(
     return 1.0
 
 
-def _local_pulse(onset: FeatureArray, reference: float, grid: float | None) -> float:
+def _local_pulse(
+    onset: FeatureArray, reference: float, grid: float | None, ac: FeatureArray | None = None
+) -> float:
     """Reject third-attack aliases only where the local grid supports them."""
-    rate, quality = _pulse(onset)
+    rate, quality = _pulse(onset, ac)
     if rate is None or quality <= _MIN_LOCAL_QUALITY:
         return np.nan
     rate = _consistent(rate, reference)
@@ -338,8 +345,30 @@ def _local_pulse(onset: FeatureArray, reference: float, grid: float | None) -> f
     return rate
 
 
+def _correlations(
+    segments: list[FeatureArray], width: int, compute: Compute | None
+) -> list[FeatureArray | None]:
+    # Edge windows have different lengths and keep the CPU path.
+    result: list[FeatureArray | None] = [None] * len(segments)
+    if compute is not None:
+        full = [i for i, segment in enumerate(segments) if len(segment) == width]
+        for start in range(0, len(full), 1024):
+            indices = full[start : start + 1024]
+            windows = np.stack([segments[i] for i in indices])
+            ac = compute(windows - windows.mean(axis=1, keepdims=True), 0, 0.0)
+            assert isinstance(ac, np.ndarray)
+            for i, row in zip(indices, ac, strict=True):
+                result[i] = row
+    return result
+
+
 def tempo(
-    onset: FeatureArray, duration: float, settings: Settings, *, power: AudioArray | None = None
+    onset: FeatureArray,
+    duration: float,
+    settings: Settings,
+    *,
+    power: AudioArray | None = None,
+    compute: Compute | None = None,
 ) -> tuple[Tempo, FeatureArray, WindowMode]:
     """Estimate global tempo, local beat periods and fallback usage.
 
@@ -354,6 +383,8 @@ def tempo(
         A fixed rate has zero measured quality and no sections.
     power : ndarray, optional
         Band powers on the onset grid for comparing accent patterns.
+    compute : callable, optional
+        Device operation for groups of full-length tempo windows.
 
     Returns
     -------
@@ -381,12 +412,17 @@ def tempo(
         base, alternatives, grid = _meter(onset, base, settings.bpm_range, power)
         times = np.arange(0, duration, _OBSERVATION_SECONDS)
         # Re-evaluate the pulse once per half second and carry each estimate forward.
-        local: list[float] = []
+        segments: list[FeatureArray] = []
+        radius = round(min(3.0, max(1.5, settings.tempo_seconds * 0.35)) * FPS)
         for t in times[::2]:
-            radius = round(min(3.0, max(1.5, settings.tempo_seconds * 0.35)) * FPS)
             center = round(t * FPS)
             segment = onset[max(0, center - radius) : center + radius]
-            local.append(_local_pulse(segment, base, grid))
+            segments.append(segment)
+        correlations = _correlations(segments, 2 * radius, compute)
+        local = [
+            _local_pulse(segment, base, grid, ac)
+            for segment, ac in zip(segments, correlations, strict=True)
+        ]
         rates = np.repeat(local, 2)[: len(times)]
         valid = np.isfinite(rates)
         if valid.any():

@@ -11,14 +11,17 @@ in temporary directories and use a saved JSON example for playback queries.
 | [test_api.py](test_api.py) | Audio measurements, tag handling, input validation and JSON round trips |
 | [test_formats.py](test_formats.py) | Cross-format timing and energy, metadata, PCM depths, stereo caching and unsupported streams |
 | [test_cli.py](test_cli.py) | Full and summary output, batch errors, optional lighting imports, schema export and usage errors |
+| [test_worker.py](test_worker.py), [test_protocol.py](test_protocol.py) | JSON Lines validation, ordered replies, process reuse, shutdown and end of input |
 | [test_lighting.py](test_lighting.py) | Integer stages, hysteresis thresholds, ramp timing, seeks, OSC and lighting exports |
-| [test_listen.py](test_listen.py) | Local listening server, audio analysis, PCM previews, timeline anchors and invalid requests |
+| [test_listen.py](test_listen.py) | Local listening server, device selection, CUDA timing comparison, snapshot reuse, PCM previews, timeline anchors and invalid requests |
 | [test_experiment.py](test_experiment.py) | Loudness offsets, rhythmic weights, saturation and control invariants |
 | [test_calibration_metrics.py](test_calibration_metrics.py) | Timing annotations, passage scores and held lighting stages |
 | [test_study.py](test_study.py) | Blind reviews, split validation, frozen parameters and evaluation rules |
 | [test_batch_integration.py](test_batch_integration.py), [test_batch_pool.py](test_batch_pool.py) | Batch backends, CLI, worker isolation and result compatibility |
 | [test_batch_memory.py](test_batch_memory.py), [test_batch_resources.py](test_batch_resources.py), [test_batch_scheduler.py](test_batch_scheduler.py) | Resource limits, admission and failure recovery |
 | [test_batch_benchmark.py](test_batch_benchmark.py) | Repeatable worker comparisons |
+| [test_warmup.py](test_warmup.py) | GPU worker reuse, background startup, idle timeout and concurrent shutdown |
+| [test_cuda.py](test_cuda.py) | Device selection, cache separation, worker transfers, fallback and optional GPU comparisons |
 | [test_reuse.py](test_reuse.py) | Prepared analysis, caching and batch processing |
 | [test_playback.py](test_playback.py) | Position queries, previews, deck matching, pauses, seeks and loops |
 | [test_peak.py](test_peak.py) | Sustained peak energy, source times, ties, short recordings and older JSON files |

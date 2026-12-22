@@ -50,6 +50,16 @@ def test_project_page(tmp_path: Path) -> None:
     assert track.at(24).level < track.at(34).level < track.at(41).level
     assert track.at(55).level < track.at(41).level
     html = (output / "index.html").read_text(encoding="utf-8")
+    # The chorus falls into the break. The SVG must not bounce back up
+    # between the detected step and the low point at 23 seconds.
+    points = html.split('<polygon points="', 1)[1].split('"', 1)[0].split()
+    fall = [
+        float(y)
+        for x, y in (pair.split(",") for pair in points)
+        if 21 <= round(float(x) * track.file.duration_s / 1000, 3) <= 23
+    ]
+    assert len(fall) >= 4
+    assert fall == sorted(fall)
     assert f"{track.energy.global_level:.2f}" in html
     for start, label in (
         (0, "Intro"),

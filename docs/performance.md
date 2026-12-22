@@ -3,6 +3,120 @@
 Use a saved `Track` for playback. Prepare a recording once when adjusting detection
 settings, or enable a disk cache for repeated runs with the same options.
 
+## NVIDIA CUDA
+
+CPU analysis is available in the base package. On a machine with a CUDA 13
+compatible NVIDIA driver, install the optional CuPy runtime with
+`python -m pip install "soniccontour[cuda]"`. In a checkout, use
+`uv sync --locked --extra cuda` and include `--extra cuda` in subsequent
+`uv run` commands to keep the extra installed.
+
+```python
+from soniccontour import analyze, analyze_batch, prepare
+
+results = analyze_batch(paths, device="auto")
+track = analyze("song.mp3", device="cuda")
+snapshot = prepare("song.mp3", device="cpu")
+```
+
+| Device | Behavior |
+| --- | --- |
+| `auto` (default) | Try GPU loudness measurement for uncached process batches of at least eight files with more than one worker, or any uncached batch after a successful warm-up. Keep the remaining analysis on CPU. Use CPU when CUDA is unavailable or fails. |
+| `cpu` | Use the original CPU implementation throughout. |
+| `cuda` | Require CUDA. Accelerate loudness, downmix, resampling, rhythm and tonal spectra, and groups of equal-length local tempo autocorrelations. Keep decoding, edge windows, scoring and serialization on CPU. |
+
+Use `--device auto`, `--device cpu` or `--device cuda` with the CLI.
+`backend` selects how files run concurrently. `device` selects where their
+numerical operations run. Calls in one Python process share a GPU execution thread, FFT plans
+and a bounded memory pool. Prepared snapshots keep CPU features and require no live GPU
+for subsequent threshold changes.
+
+GPU use requires at least 1 GiB free at initialization. The CuPy memory pool
+uses at most two thirds of initially free memory, capped at 3.75 GiB. Driver
+and FFT allocations may need more. Long recordings can exceed this budget.
+Explicit CUDA mode reports initialization errors before processing and
+individual computation failures as file errors in batches.
+
+The first run can compile kernels. Compare repeated runs including transfers,
+worker startup and shutdown. A shared GPU can become the bottleneck when
+every file sends full spectra through it. The automatic path limits transfers
+to the native samples and loudness result. Small floating-point differences
+can affect rounded energy values. Choose `cpu` for CPU reproducibility.
+CPU and CUDA cache keys are separate. The analysis JSON schema is unchanged.
+
+## Import a library in chunks
+
+For a background job, start the GPU once while discovering files. Keep the
+same Python process for the job and release the worker in a `finally` block.
+This example prints one summary or file error at a time. A catalog can
+store each chunk before requesting the next one.
+
+```python
+from itertools import batched
+from pathlib import Path
+
+import soniccontour as sc
+
+
+def main() -> None:
+    ready = sc.warmup(background=True, idle_timeout_s=None)
+    try:
+        paths = sorted(Path("Music").rglob("*.mp3"))
+        print("CUDA ready" if ready.result() else "Using CPU")
+        for chunk in batched(paths, 16):
+            for result in sc.analyze_batch(chunk):
+                if result.track is None:
+                    print(result.path, result.error)
+                    continue
+                print(result.path, result.track.summary())
+    finally:
+        sc.shutdown()
+
+
+if __name__ == "__main__":
+    main()
+```
+
+The example groups up to 16 files per call. Applications with a work queue
+can [reuse their existing groups](python-api.md#integrate-with-a-background-job).
+If the application already runs multiple jobs in
+parallel, consider `workers=1` for each call. CPU process pools live for one
+batch call. GPU reuse works across calls in the same process, including
+calls from different threads. Separate CLI invocations do not share a worker.
+
+`warmup()` runs synthetic 44.1 and 48 kHz stereo samples through the loudness
+path. It returns `True` when CUDA is ready or `False` for CPU fallback.
+`warmup("cuda")` requires CUDA and primes the extra spectral and tempo
+operations. Select `device="cuda"` on the analysis calls as well to use them.
+Other shapes and rates may require further initialization. Warm-up does not
+change single-track defaults or override explicit CPU selection.
+
+The default idle timeout is 60 seconds after the last GPU call finishes.
+Pass `idle_timeout_s=None` to retain resources across longer pauses.
+After timeout or shutdown, the usual automatic size thresholds apply again.
+`shutdown()` waits for active calls and frees the library's GPU pool and plans.
+It is process-wide. If several jobs share the worker, call it when all have
+finished. The driver context and CuPy kernel cache may outlive the worker.
+
+## Measure repeated CLI imports
+
+Compare these modes on identical groups in the same order. For example, a
+5,000-file library split into groups of 16 requires 313 requests. Include the
+last eight files and keep the worker alive until the last reply.
+
+| Trial | Command | Lifetime |
+| --- | --- | --- |
+| Separate CPU calls | `soniccontour --summary --device cpu --batch ...` | One process per group |
+| Persistent CPU | `soniccontour --serve --summary --device cpu` | One process per import |
+| Persistent automatic | `soniccontour --serve --summary --device auto` | One process per import with GPU warm-up when available |
+
+Use the [worker protocol](worker.md) for both persistent trials. Time startup
+through exit, including warm-up and shutdown. Record the first reply separately
+from later groups. Keep worker limits and backend identical, omit the result
+cache and rotate trial order to reduce file cache bias. Compare successful
+tracks per minute, file errors and ordered summaries. Small imports may finish
+on CPU before GPU initialization pays off.
+
 ## Adjust thresholds in memory
 
 ```python
@@ -44,7 +158,7 @@ replace both the checksum and the result. Use `Track.to_json()` for an export.
 
 A lookup hashes all source bytes, including tags, with SHA-256. The filename,
 all analysis settings, package version and analysis revision are part of the key.
-The same input and settings share results between Python, CLI and batch calls.
+The same input, settings and numerical device share results between Python, CLI and batch calls.
 Lighting is derived on demand. A hit still requires reading the file, so storage
 speed and file size matter. Use `Track.from_json()` for playback without the file.
 

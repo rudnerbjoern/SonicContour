@@ -12,7 +12,8 @@ To enable the local checks before committing, run `uv run pre-commit install` in
 uv sync --locked
 uv run ruff check .
 uv run ruff format --check .
-uv run pyright
+uv run --locked pyright --pythonplatform Windows
+uv run --locked pyright --pythonplatform Linux
 uv run pytest --cov=soniccontour --cov-report=term-missing --cov-fail-under=90
 uv build
 ```
@@ -23,6 +24,14 @@ Run `uv run --locked pytest tests .github/scripts` in a checkout to include the
 release simulations. They use mocked GitHub responses and make no network requests.
 
 For release validation, install the wheel in a separate environment and run the CLI outside the checkout. Verify that `soniccontour --schema` matches the packaged schema and that `py.typed` is present. Inspect both release archives. See [the workflow](.github/workflows/checks.yml) for the automated checks.
+
+## Optional CUDA checks
+
+On an NVIDIA host with a CUDA 13 compatible driver, set the environment
+variable `SONICCONTOUR_TEST_CUDA=1` and run
+`uv run --locked --extra cuda pytest tests/test_cuda.py`. The real-device
+test compares generated audio through both thread and process backends.
+The default suite also checks the dispatch and fallback paths without CUDA.
 
 ## GitHub Pages
 

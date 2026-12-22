@@ -3,6 +3,7 @@
 
 from collections.abc import Callable, Iterable
 from concurrent.futures import FIRST_COMPLETED, Future, ThreadPoolExecutor, wait
+from contextlib import ExitStack
 from dataclasses import dataclass
 from os import PathLike
 from pathlib import Path
@@ -11,6 +12,7 @@ from typing import Literal
 from ._batch_pool import ProcessPool, WorkerError
 from ._batch_resources import available_bytes as _available_bytes
 from ._batch_resources import cpu_limit, fits, inspect_file
+from ._device import Compute, Device, accelerator
 from .analyzer import analyze_file
 from .models import Settings, Track
 
@@ -108,6 +110,7 @@ def analyze_batch(
     workers: int | None = None,
     cache_dir: str | PathLike[str] | None = None,
     backend: BatchBackend = "auto",
+    device: Device = "auto",
 ) -> list[BatchResult]:
     """Analyze local files in input order with independent error reporting.
 
@@ -128,6 +131,12 @@ def analyze_batch(
         480 seconds without a cache directory. Otherwise it uses threads.
         Processes are reused within the call. If a child fails, unfinished
         inputs are retried sequentially in the caller.
+    device : {"auto", "cpu", "cuda"}
+        Auto accelerates loudness in large uncached process batches when
+        available and in smaller uncached batches after warmup(). Auto retries
+        on CPU if acceleration fails. Explicit CUDA also
+        accelerates resampling, spectra and local tempo correlations. It requires
+        the optional cuda extra. GPU results may differ slightly in rounding.
 
     Returns
     -------
@@ -137,29 +146,103 @@ def analyze_batch(
     Raises
     ------
     ValueError
-        If the worker limit or backend is invalid.
+        If a worker limit or execution mode is invalid or required CUDA is unavailable.
 
     Examples
     --------
     >>> results = analyze_batch(["first.mp3", "second.mp3"], workers=2)
     """
-    sources = [Path(p) for p in paths]
-    directory = Path(cache_dir) if cache_dir is not None else None
-    plan = _plan(sources, workers, backend, directory)
-    options = settings or Settings.model_validate({})
+    with BatchSession() as session:
+        return session.run(
+            paths,
+            settings or Settings.model_validate({}),
+            workers,
+            Path(cache_dir) if cache_dir is not None else None,
+            backend,
+            device,
+        )
 
-    def process(path: Path) -> BatchResult:
-        try:
-            return BatchResult(path, analyze_file(path, options, directory, parallel=False), None)
-        except (OSError, ValueError) as error:
-            return BatchResult(path, None, str(error))
 
-    if plan.limit == 1:
-        return [process(p) for p in sources]
-    if plan.processes:
-        with ProcessPool(plan.limit) as children:
-            rows = _dispatch(sources, plan, lambda path: children.submit(path, options, directory))
-    else:
-        with ThreadPoolExecutor(max_workers=plan.limit) as threads:
-            rows = _dispatch(sources, plan, lambda path: threads.submit(process, path))
-    return [row if row is not None else process(sources[i]) for i, row in enumerate(rows)]
+class BatchSession(ExitStack):
+    """Own one reusable CPU pool for a sequence of non-overlapping requests."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.pool: ProcessPool | ThreadPoolExecutor | None = None
+        self.capacity = 0
+
+    def _pool(self, plan: _Plan) -> ProcessPool | ThreadPoolExecutor:
+        if (
+            self.pool is None
+            or self.capacity < plan.limit
+            or isinstance(self.pool, ProcessPool) != plan.processes
+        ):
+            self.close()
+            self.pool = (
+                self.enter_context(ProcessPool(plan.limit))
+                if plan.processes
+                else self.enter_context(ThreadPoolExecutor(max_workers=plan.limit))
+            )
+            self.capacity = plan.limit
+        return self.pool
+
+    def run(
+        self,
+        paths: Iterable[str | PathLike[str]],
+        options: Settings,
+        workers: int | None,
+        directory: Path | None,
+        backend: BatchBackend,
+        device: Device,
+    ) -> list[BatchResult]:
+        sources = [Path(p) for p in paths]
+        plan = _plan(sources, workers, backend, directory)
+        automatic = plan.processes and plan.limit > 1 and directory is None and len(sources) >= 8
+        with accelerator(
+            device, automatic=automatic, small_batch=bool(sources) and directory is None
+        ) as compute:
+            try:
+                return self._run_batch(sources, plan, options, directory, compute, device == "auto")
+            except BaseException:
+                self.close()
+                self.pool = None
+                raise
+
+    def _run_batch(
+        self,
+        sources: list[Path],
+        plan: _Plan,
+        options: Settings,
+        directory: Path | None,
+        compute: Compute | None,
+        fallback: bool,
+    ) -> list[BatchResult]:
+        def process(path: Path) -> BatchResult:
+            try:
+                return BatchResult(
+                    path,
+                    analyze_file(
+                        path, options, directory, parallel=False, compute=compute, fallback=fallback
+                    ),
+                    None,
+                )
+            except (OSError, ValueError) as error:
+                return BatchResult(path, None, str(error))
+
+        if plan.limit == 1:
+            return [process(p) for p in sources]
+        pool = self._pool(plan)
+        if isinstance(pool, ThreadPoolExecutor):
+            rows = _dispatch(sources, plan, lambda path: pool.submit(process, path))
+        else:
+            rows = _dispatch(
+                sources,
+                plan,
+                lambda path: pool.submit(
+                    path, options, directory, compute=compute, fallback=fallback
+                ),
+            )
+        if None in rows:
+            self.close()
+            self.pool = None
+        return [row if row is not None else process(sources[i]) for i, row in enumerate(rows)]

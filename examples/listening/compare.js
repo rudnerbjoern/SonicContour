@@ -201,7 +201,8 @@ const review = (() => {
 
   async function fetchCandidate(payload) {
     const response = await fetch("/compare", {
-      method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify(payload)
+      method: "POST", headers: {"Content-Type": "application/json"},
+      body: JSON.stringify({...payload, device: control.device})
     });
     if (response.status === 409) throw new Error("Session changed. Check for other tabs and reopen the recording.");
     if (!response.ok) throw new Error("Comparison failed. Check the analysis settings and server.");

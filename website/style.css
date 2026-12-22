@@ -77,9 +77,9 @@ dl div:last-child dd { color: var(--mint) }
 #seek { opacity: 0; cursor: pointer; margin: 0 }
 .caption { justify-content: space-between; gap: 10px; flex-wrap: wrap }
 .caption a { white-space: nowrap }
-#start, #guides { padding-top: 80px }
+#start, #cuda, #guides { padding-top: 80px }
 h2 { font-size: clamp(1.9rem, 3.5vw, 2.7rem); letter-spacing: -.045em; line-height: 1.2 }
-#start p, #guides p { max-width: 74ch; margin-block: 12px }
+#start p, #cuda p, #guides p { max-width: 74ch; margin-block: 12px }
 pre { padding: 20px; background: #131a24; border: 1px solid var(--line); border-radius: 12px; overflow-x: auto }
 code { font: .9rem/1.65 Consolas, "Liberation Mono", monospace; color: #dce5f6 }
 code span { color: #c3adff }
@@ -118,7 +118,7 @@ footer .brand { font-size: 1rem }
   .sections button { font-size: clamp(.61rem, 2.85vw, .81rem); min-height: 40px }
   .plot { height: 90px; margin-bottom: 14px }
   .examples, .guides { grid-template-columns: minmax(0, 1fr) }
-  #start, #guides { padding-top: 44px }
+  #start, #cuda, #guides { padding-top: 44px }
   pre { font-size: .8rem; padding: 14px }
   footer { flex-wrap: wrap; padding-block: 18px }
 }

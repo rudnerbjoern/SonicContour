@@ -52,7 +52,10 @@ soniccontour "my song.mp3" --bpm 174 --lighting
 soniccontour --schema --output "schema.json"
 ```
 
-Choose a single input path, `--batch` or `--schema`. The schema option exports the [JSON schema](json.md) without reading audio. All modes support `-o` or `--output` with a **new** filename ending in `.json`. Create the parent directory in advance. Without an output path, stdout contains UTF-8 JSON. Diagnostics go to stderr. Check the exit status before parsing a result. A nonzero status indicates failure.
+Use [`--serve`](worker.md) for repeated requests over stdin and stdout.
+This mode reserves stdout for JSON Lines and reports errors in each reply.
+
+For a single invocation, choose one input path, `--batch` or `--schema`. The schema option exports the [JSON schema](json.md) without reading audio. These three modes support `-o` or `--output` with a **new** filename ending in `.json`. Create the parent directory in advance. Without an output path, stdout contains UTF-8 JSON. Diagnostics go to stderr. Check the exit status before parsing a result. A nonzero status indicates failure.
 
 ## Multiple files and optional caching
 
@@ -69,6 +72,10 @@ set to null. For an unreadable file, `track` is null and `error` describes the
 failure. The command writes the full array and exits with status 1 if any file
 failed. Invalid argument combinations exit with status 2. A single positional
 path keeps the original JSON format.
+
+Use `--device cuda` to request [NVIDIA acceleration](performance.md#nvidia-cuda)
+for one file or a batch, or `--device cpu` to keep CPU arithmetic. The default
+`--device auto` can accelerate loudness in larger uncached process batches.
 
 `--backend auto` is the default for batches. It uses processes for larger
 uncached workloads and threads for smaller batches or when a cache directory

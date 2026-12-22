@@ -19,6 +19,12 @@ These records refer to dependency metadata in the locked development environment
 
 The locked runtime also includes pydantic-core, annotated-types and typing-inspection (MIT), typing-extensions (PSF-2.0), CFFI (MIT-0) and pycparser (BSD-3-Clause). Check the specific platform distribution for native components.
 
+The optional `cuda` extra installs [CuPy 14.3.0](https://cupy.dev/) (MIT)
+and separate CUDA 13 runtime components. The NVIDIA runtime and cuFFT
+packages carry NVIDIA proprietary license notices. These packages are
+installed separately from the SonicContour wheel. See the [device
+guide](performance.md#nvidia-cuda) for optional installation.
+
 ## Distribution review
 
 SonicContour uses [GPL-3.0-only](../LICENSE). The locked Mutagen version permits use under GPL version 3. No third-party wheel, audio codec, interpreter or analysis binary is embedded in the SonicContour wheel. If shipping a complete environment, installer or bundled executable, review the exact native libraries, source availability requirements and notices as a separate distribution.

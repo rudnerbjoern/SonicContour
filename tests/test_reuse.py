@@ -14,6 +14,7 @@ import soundfile as sf
 from examples import listen
 from examples.generate_demo import SAMPLE_RATE, bass_break
 from soniccontour import (
+    LightingTrack,
     Settings,
     Track,
     analyze,
@@ -59,14 +60,15 @@ def test_listening_reuses_decoding_and_peaks(recording: Path) -> None:
         patch.object(audio, "decode", wraps=audio.decode) as decode,
         patch.object(listen, "_waveform", wraps=listen._waveform) as waveform,
     ):
-        first = json.loads(session.review(recording, Settings(), 0.2))
-        adjusted = json.loads(session.review(recording, Settings(min_change=1.5), 0.3))
+        first = session.review(recording, Settings(), 0.2)
+        adjusted = session.review(recording, Settings(min_change=1.5), 0.3)
+        assert not first["reused"] and adjusted["reused"]
         assert first["waveform"] == adjusted["waveform"]
-        assert adjusted["lighting"]["hysteresis"] == 0.3
-        assert adjusted["track"]["settings"]["min_change"] == 1.5
+        assert LightingTrack.model_validate(adjusted["lighting"]).hysteresis == 0.3
+        assert Track.model_validate(adjusted["track"]).settings.min_change == 1.5
         assert decode.call_count == waveform.call_count == 1
         sf.write(recording, np.zeros(SAMPLE_RATE), SAMPLE_RATE)
-        other = json.loads(session.review(recording, Settings(), 0.2))
+        other = session.review(recording, Settings(), 0.2)
         assert other["digest"] != first["digest"]
         assert decode.call_count == waveform.call_count == 2
 
