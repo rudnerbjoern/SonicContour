@@ -11,9 +11,16 @@ python -m soniccontour --help
 You can also install the attached wheel directly. The source archive
 includes the listening room, examples, tests and documentation.
 
+The standard installation supports CPU analysis on Windows, Linux and macOS
+with Apple silicon. For NVIDIA GPUs with a CUDA 13 compatible driver on
+Windows or Linux, use `python -m pip install "soniccontour[cuda]==VERSION"`.
+See the [changelog for this release](https://github.com/rudnerbjoern/SonicContour/blob/vVERSION/CHANGELOG.md)
+and the [library import guide](https://github.com/rudnerbjoern/SonicContour/blob/vVERSION/docs/worker.md).
+
 ### Verify downloads
 
 On Linux, run `sha256sum --check <filename>.sha256` from the download directory.
+On macOS, run `shasum -a 256 -c <filename>.sha256` in the same directory.
 On Windows, run `Get-FileHash .\<filename> -Algorithm SHA256` in PowerShell and
 compare the hash with the first field of the matching checksum file.
 Replace `<filename>` with the full package filename.

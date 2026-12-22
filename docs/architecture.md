@@ -73,7 +73,9 @@ The Python API, CLI and listening room use `Track.summary()` for the
 and error separately. Cached full results work for all output modes.
 The listening room initially requests only analysis data. Its optional
 lighting and A/B views can request held levels from the current snapshot.
-The server verifies the digest and settings before reusing a recording.
+The server reuses prepared features when the recording digest and analysis
+device match. Lighting and A/B requests also have to match the active
+settings and hysteresis.
 
 ## Playback
 

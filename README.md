@@ -37,9 +37,13 @@ also provides the wheel, SHA-256 checksums and the source archive with the
 listening room and examples. The audio backend needs a libsndfile build
 with the relevant codecs.
 
-On macOS, use the standard CPU installation. For optional [NVIDIA CUDA acceleration][performance]
-on Windows or Linux,
-install `soniccontour[cuda]` with a CUDA 13 compatible driver.
+The standard installation uses the CPU on all three platforms. For optional
+[NVIDIA CUDA acceleration][performance] on Windows or Linux, use a CUDA 13
+compatible driver and install the extra in the same environment.
+
+```sh
+python -m pip install "soniccontour[cuda]"
+```
 
 ## Supported audio
 
@@ -94,6 +98,7 @@ and release GPU resources after the last batch.
 
 To keep one CLI process running across batches, start the
 [persistent worker][worker] and send one JSON object per line on stdin.
+Flush each request and read its reply from stdout before sending the next.
 
 ```sh
 soniccontour --serve --summary
@@ -210,7 +215,7 @@ in the receiving application.
 
 ## Guides
 
-- [Faster analysis, batch processing, caching and benchmarks][performance]
+- [Batch processing, CUDA, caching and benchmarks][performance] · [Persistent CLI worker][worker]
 - [Command line][cli] · [Python API][python-api] · [JSON fields][json] · [Schema][src-soniccontour-track.schema.json]
 - [djay Pro, OSC and lighting][djay-osc] · [Runnable examples][examples]
 - [Algorithms and limits][algorithms] · [Architecture][architecture] · [Acceptance tests][tests-readme]

@@ -15,7 +15,7 @@ compatible NVIDIA driver, install the optional CuPy runtime with
 ```python
 from soniccontour import analyze, analyze_batch, prepare
 
-results = analyze_batch(paths, device="auto")
+results = analyze_batch(["first.mp3", "second.mp3"], device="cuda")
 track = analyze("song.mp3", device="cuda")
 snapshot = prepare("song.mp3", device="cpu")
 ```
@@ -199,7 +199,9 @@ for hosts that already manage their own parallelism.
 Processes default to half the available logical CPUs, rounded down with a
 minimum of one. Threads default to at most two workers. An explicit `workers`
 replaces that default, subject to input count, CPU and memory limits.
-`workers=1` always runs in the caller. A pool lives for one batch call.
+`workers=1` always runs in the caller. Each Python `analyze_batch()` call
+owns its CPU pool. The [persistent CLI worker](worker.md) reuses a compatible
+pool across requests and checks memory again for each batch.
 Each child sets `OPENBLAS_NUM_THREADS=1` before importing numerical libraries.
 The caller's environment stays unchanged. If a child cannot start or its pipe
 fails, the caller finishes outstanding inputs sequentially after draining
@@ -285,7 +287,7 @@ codec versions. Different encoders may produce different inputs.
 | `import_process_ms` | Fresh Python process including package import and exit |
 | `cold_process_analysis_ms` | Fresh process including imports, one uncached analysis and exit |
 | `uncached_ms` | First analysis in the benchmark process with listening and numerical imports already loaded |
-| `listening_with_waveform_ms` | Server computation, JSON serialization and parsing, excluding HTTP, upload and browser rendering |
+| `listening_with_waveform_ms` | In-process review including the waveform and result construction, excluding JSON transport, HTTP, upload and browser rendering |
 | `waveform_ms` | Time inside the peak generator, included in the listening measurement. Includes a second decode on older revisions |
 | `listening_reanalysis_ms` | Same review after changing the minimum change to 1.5 |
 | `reanalysis_ms` | Median of five threshold analyses of a prepared track |

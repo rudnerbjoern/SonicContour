@@ -76,6 +76,8 @@ path keeps the original JSON format.
 Use `--device cuda` to request [NVIDIA acceleration](performance.md#nvidia-cuda)
 for one file or a batch, or `--device cpu` to keep CPU arithmetic. The default
 `--device auto` can accelerate loudness in larger uncached process batches.
+After a successful CUDA warm-up, a [persistent worker](worker.md) can also
+accelerate loudness in smaller uncached batches.
 
 `--backend auto` is the default for batches. It uses processes for larger
 uncached workloads and threads for smaller batches or when a cache directory
