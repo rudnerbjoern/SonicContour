@@ -1,12 +1,16 @@
 # Changelog
 
-## Unreleased
+## 0.5.0 — 2026-12-22
 
-- Support CPU analysis on macOS with Apple silicon. Batch scheduling uses native memory statistics, and benchmarks report peak memory in MiB and read current listening room results.
-- Keep a CLI worker running with `--serve` to reuse CPU pools and warm up optional CUDA across JSON Lines requests. Python and C# examples demonstrate library imports.
-- Accelerate loudness, resampling, spectra and local tempo correlations with optional NVIDIA CUDA. Python and the CLI support automatic, CPU and CUDA modes with separate cache entries. Python applications can warm up a shared GPU worker in the background, reuse it across batches and release it explicitly or after an idle timeout. The listening room lets you switch devices and compare CPU and CUDA analysis times on the same recording.
-- Speed up large uncached batches with reusable worker processes and per-file memory checks. Select threads or processes in Python or the CLI. The MP3 benchmark compares automatic scheduling with fixed worker limits and checks ordered results against full analysis JSON.
-- Publish merged releases from `main` so protected TestPyPI and PyPI environments accept the deployment. Regression tests cover release PRs, unrelated pushes and rejected deployment refs.
+- Analyze music on macOS with Apple silicon using the standard CPU installation. Batch scheduling reads native memory statistics on macOS, Linux and Windows.
+- Process large collections with `analyze_batch()` or `--batch`. Automatic scheduling selects threads or processes and limits concurrent files using CPU and memory estimates. Results retain input order and per-file errors.
+- Keep a [CLI worker](docs/worker.md) running with `--serve` to reuse CPU pools and GPU resources across JSON Lines requests. Python and C# examples demonstrate imports in small batches.
+- Install `soniccontour[cuda]` on compatible Windows or Linux systems to accelerate loudness, resampling, spectra and local tempo calculations. Python and the CLI support automatic, CPU and CUDA modes. Python applications can warm up CUDA in the background and release it explicitly or after an idle timeout.
+- Compare CPU and CUDA analysis times in the listening room. The playback controls now include the volume slider. The website demo no longer shows a spurious spike at the end of the chorus.
+- Compare automatic scheduling with fixed worker limits in the MP3 benchmark. The benchmarks report peak memory on all three platforms and support the current listening room results.
+- Fix release publishing by using the packages verified on `main` after a release PR merges. The workflow checks both files on TestPyPI before publishing them to PyPI.
+
+The analysis format stays at **1.0**. Existing exports remain readable. The package version is part of the cache key, so the first analysis after upgrading creates a new cache entry when caching is enabled.
 
 ## 0.4.0 — 2026-12-18
 

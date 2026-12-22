@@ -1,12 +1,16 @@
 # JSON reference
 
-SonicContour 0.4.0 reads and writes analysis format **1.0**. The version is a string. Package and data versions are independent.
+SonicContour 0.5.0 reads and writes analysis format **1.0**. The version is a string. Package and data versions are independent.
 
 - [Complete synthetic example](../tests/fixtures/demo-v1.json)
 - [Machine-readable schema](../src/soniccontour/track.schema.json)
 - [Python serialization and loading](python-api.md#serialization)
 
-The CLI writes one UTF-8 JSON document per successful analysis. Export the schema with `soniccontour --schema`. The playback and OSC examples print individual state and event objects on separate lines.
+The CLI writes one UTF-8 JSON document for a single recording or an array of
+results for `--batch`. The [persistent worker](worker.md) uses JSON Lines,
+one reply per request. Export the schema for a single track with
+`soniccontour --schema`. The playback and OSC examples print individual
+state and event objects on separate lines.
 
 Earlier 1.0 files remain readable. Loading a saved result preserves its original energy levels. Reanalyze the recording to apply the updated calibration and tempo selection. New optional fields may require an updated reader if a consumer rejects unknown keys.
 
