@@ -22,6 +22,34 @@ sends the original to the same loopback server again for a temporary
 For a [blind comparison of energy estimates](calibration.md), enable **A/B review**
 on the demo before opening a fresh recording. Save those ratings separately from marks.
 
+## Compare CPU and CUDA
+
+With a [CUDA 13 compatible NVIDIA driver](performance.md#nvidia-cuda), run
+
+```sh
+uv run --locked --extra cuda python -m examples.listen
+```
+
+The room opens on **Auto (CPU)** while CUDA warms up in the background.
+Once the GPU name and **CUDA ready** appear, choose **CUDA** under
+**Analysis device** to analyze the current recording on the GPU. Choose
+**CPU** to switch back. The room preserves your playback position and marks.
+If CUDA is unavailable, you can still use the CPU. Stop the server with
+Ctrl+C to release the GPU resources.
+
+Select **Compare CPU & CUDA** to run two fresh analyses with the same
+settings. The bars show elapsed seconds, with shorter bars indicating less
+time. The CPU runs first. Both timings include the content check, decoding,
+waveform calculation and analysis. They exclude upload, GPU warm-up and
+browser rendering. Other GPU operations may still need initialization for a
+new recording. One pair of timings illustrates the current workload. Repeat
+the comparison across several tracks before drawing performance conclusions.
+
+The selected device determines which result stays on screen. **Reanalyze**
+can reuse features on that device when you adjust thresholds. The room
+labels these quicker runs separately. Device controls are disabled during
+an A/B review. Exported track and summary JSON remain unchanged.
+
 ## Try the demo
 
 The room opens with **Neon Tides**, a 60-second house track at 128 BPM.

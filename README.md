@@ -37,6 +37,9 @@ also provides the wheel, SHA-256 checksums and the source archive with the
 listening room and examples. The audio backend needs a libsndfile build
 with the relevant codecs.
 
+For optional [NVIDIA CUDA acceleration][performance],
+install `soniccontour[cuda]` with a CUDA 13 compatible driver.
+
 ## Supported audio
 
 Analyze mono or stereo **MP3, WAV, FLAC, AIFF and Ogg Vorbis** recordings.
@@ -83,6 +86,23 @@ input order and reports unreadable files individually. Use
 [Python to scan a folder][python-api-build-a-music-library] or
 [cache previous analyses][performance-optional-result-cache]
 for repeated imports. SonicContour leaves your recordings and their tags unchanged.
+
+If your application already queues files in small batches, you can
+[warm up CUDA once for the background job][python-api-background-job]
+and release GPU resources after the last batch.
+
+To keep one CLI process running across batches, start the
+[persistent worker][worker] and send one JSON object per line on stdin.
+
+```sh
+soniccontour --serve --summary
+```
+
+```jsonl
+{"command":"warmup"}
+{"command":"analyze","id":"1","paths":["first.flac","second.wav"]}
+{"command":"shutdown"}
+```
 
 ## Try it locally
 
@@ -151,6 +171,10 @@ from the project root.
 uv run --locked python -m examples.listen
 ```
 
+To compare CPU and NVIDIA CUDA on the same recording, start the room with
+`uv run --locked --extra cuda python -m examples.listen` and select
+**Compare CPU & CUDA** after the GPU warms up.
+
 Open a recording to see the tempo, key, energy scores and continuous energy
 curve. **Save summary** downloads a catalog entry. **Save analysis** includes
 the timeline. The room opens with **Neon Tides**, the same house track as
@@ -200,6 +224,8 @@ SonicContour is licensed under the [GNU General Public License, version 3 only][
 [listening]: https://github.com/rudnerbjoern/SonicContour/blob/main/docs/listening.md
 [json-file]: https://github.com/rudnerbjoern/SonicContour/blob/main/docs/json.md#file
 [python-api-build-a-music-library]: https://github.com/rudnerbjoern/SonicContour/blob/main/docs/python-api.md#build-a-music-library
+[python-api-background-job]: https://github.com/rudnerbjoern/SonicContour/blob/main/docs/python-api.md#integrate-with-a-background-job
+[worker]: https://github.com/rudnerbjoern/SonicContour/blob/main/docs/worker.md
 [performance-optional-result-cache]: https://github.com/rudnerbjoern/SonicContour/blob/main/docs/performance.md#optional-result-cache
 [python-api-tempo-selection]: https://github.com/rudnerbjoern/SonicContour/blob/main/docs/python-api.md#tempo-selection
 [algorithms-peak-energy]: https://github.com/rudnerbjoern/SonicContour/blob/main/docs/algorithms.md#peak-energy

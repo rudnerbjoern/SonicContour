@@ -48,6 +48,7 @@ All package modules live in [src/soniccontour](../src/soniccontour/).
 | `analyzer.py` | Prepare one recording and apply settings to its features |
 | `batch.py`, `_batch_resources.py` | Select threads or processes, estimate file costs and schedule ordered results within CPU and memory budgets |
 | `_batch_pool.py`, `_batch_worker.py` | Reuse child interpreters and exchange analysis requests and results over private pipes |
+| `_device.py`, `_cuda.py`, `_device_pipe.py` | Select optional CUDA operations and serve worker requests on one reusable GPU thread per process |
 | `cache.py` | Verify content, settings and version and atomically store opt-in results |
 | `_formats.py` | Identify supported streams and read encoding details, titles and artists |
 | `audio.py` | Decode, measure original audio, resample and extract rhythmic features |
@@ -59,6 +60,7 @@ All package modules live in [src/soniccontour](../src/soniccontour/).
 | `_lighting.py` | Load control types and compute held integer levels only when requested |
 | `models.py` | Define typed values, serialization, state and preview queries |
 | `cli.py` and `__main__.py` | Expose the same analysis through a console command and Python module |
+| `worker.py`, `protocol.py` | Validate [JSON Lines requests](worker.md) and manage CPU and GPU resources across CLI batches |
 
 The numerical stages use NumPy and SciPy. They share features derived from a reduced-rate signal. The integrated loudness and sample levels come from the original decoded channels. The decoder reads the recording into memory, so give long tracks adequate memory and keep this stage off playback threads.
 

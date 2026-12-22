@@ -24,7 +24,7 @@ with Path("analysis.json").open("x", encoding="utf-8") as output:
     output.write(track.to_json(indent=2))
 ```
 
-`analyze(path, *, interval_s=1.0, min_change=1.0, min_beats=2.0, persistent_beats=8.0, tempo_percent=5.0, tempo_seconds=8.0, bpm=None, bpm_range=None, cache_dir=None) -> Track` accepts a string or a path-like object yielding a string. All other arguments are keyword-only. You can pass them directly or unpack a validated `Settings` object as above. See the [settings table](cli.md#settings) for ranges and units.
+`analyze(path, *, interval_s=1.0, min_change=1.0, min_beats=2.0, persistent_beats=8.0, tempo_percent=5.0, tempo_seconds=8.0, bpm=None, bpm_range=None, cache_dir=None, device="auto") -> Track` accepts a string or a path-like object yielding a string. All other arguments are keyword-only. You can pass them directly or unpack a validated `Settings` object as above. See the [settings table](cli.md#settings) for ranges and units.
 
 The analysis reads a local [audio file](../README.md#supported-audio), leaves it unchanged and returns an immutable result. Invalid settings, invalid paths and unreadable audio can raise `ValueError`. Saving JSON is a separate operation. Opening a file in exclusive creation mode (`"x"`) protects existing output and raises `FileExistsError` on a name collision.
 
@@ -55,15 +55,62 @@ Keep `item.path` as the source identifier. For previously analyzed files,
 Older results can lack normalized or peak energy. Those fields remain
 `None` until you analyze the recording again.
 
+## Integrate with a background job
+
+If your application already groups files, pass those groups directly to
+`analyze_batch`. Call this function once per import on a background thread.
+The first group can load while CUDA initializes. The job saves each batch
+before requesting the next one.
+
+```python
+from collections.abc import Callable, Iterable
+from pathlib import Path
+
+import soniccontour as sc
+
+
+def import_library(
+    chunks: Iterable[Iterable[Path]],
+    save_batch: Callable[[list[sc.BatchResult]], None],
+) -> None:
+    ready = sc.warmup(background=True, idle_timeout_s=None)
+    try:
+        for index, chunk in enumerate(chunks):
+            if index == 0:
+                print("CUDA ready" if ready.result() else "Using CPU")
+            save_batch(sc.analyze_batch(chunk))
+    finally:
+        sc.shutdown()
+```
+
+In `save_batch`, store `item.track.summary()` for each successful file and
+record `item.path` and `item.error` when `item.track is None`.
+`ready.result()` can block, so keep it off the UI thread. With
+`idle_timeout_s=None`, the worker stays available across long pauses.
+If several jobs share a Python process, move `shutdown()` to the code that
+waits for all jobs to finish.
+
+See [Import a library in chunks](performance.md#import-a-library-in-chunks)
+for a standalone script that discovers MP3 files and groups them by size.
+
 ## Repeated analysis
 
-Use `prepare(path, settings=None) -> PreparedTrack` to capture a recording in
+Use `prepare(path, settings=None, *, device="auto") -> PreparedTrack` to capture a recording in
 memory and `prepared.analyze(settings=None) -> Track` to adjust the thresholds.
-For a collection, `analyze_batch(paths, *, settings=None, workers=None, cache_dir=None, backend="auto")`
+For a collection, `analyze_batch(paths, *, settings=None, workers=None, cache_dir=None, backend="auto", device="auto")`
 returns a list of `BatchResult` objects. Each contains `path`, `track` and `error`.
 Choose `backend="thread"` or `backend="process"` to override automatic selection.
 Use `workers=1` to run sequentially. Specify a private `cache_dir` for persistent results with either `analyze` or
 `analyze_batch`. See [examples and cache invalidation](performance.md).
+
+The `device` keyword on `analyze`, `prepare` and `analyze_batch` accepts
+`"auto"`, `"cpu"` or `"cuda"`. Individual tracks default to CPU. See
+[GPU requirements and fallback behavior](performance.md#nvidia-cuda).
+
+Use `warmup(device="auto", *, background=False, idle_timeout_s=60)` before
+a series of calls. It returns a boolean, or a `Future[bool]` when run in
+the background. Call `shutdown()` to wait for active GPU work and release
+the shared worker. See [Import a library in chunks](performance.md#import-a-library-in-chunks).
 
 ## Tempo selection
 

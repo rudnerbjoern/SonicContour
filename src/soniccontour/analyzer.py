@@ -10,6 +10,7 @@ from os import PathLike
 from pathlib import Path
 from typing import TYPE_CHECKING
 
+from ._device import Compute, Device, DeviceError, accelerator
 from .cache import CacheEntry
 from .models import AudioFile, Key, Settings, Tempo, Track
 
@@ -26,13 +27,17 @@ class _Features:
     chroma: FeatureArray
     key: Key
 
-    def timing(self, info: AudioFile, settings: Settings) -> tuple[Tempo, EnergyWindows]:
+    def timing(
+        self, info: AudioFile, settings: Settings, compute: Compute | None = None
+    ) -> tuple[Tempo, EnergyWindows]:
         from .contours import tempo_contour
         from .energy import energy_windows
         from .tempo import tempo, window_beats
 
         duration = info.duration_s
-        measured, periods, mode = tempo(self.onset, duration, settings, power=self.power)
+        measured, periods, mode = tempo(
+            self.onset, duration, settings, power=self.power, compute=compute
+        )
         beats = window_beats(self.onset, self.power, settings, measured)
         return (
             tempo_contour(self.onset, measured, duration, settings),
@@ -137,6 +142,7 @@ def prepare_snapshot(
     settings: Settings,
     *,
     parallel: bool,
+    compute: Compute | None = None,
     on_audio: Callable[[AudioArray], None] | None = None,
 ) -> PreparedTrack:
     """Prepare a snapshot and optionally inspect the original read-only channels once."""
@@ -149,7 +155,26 @@ def prepare_snapshot(
         # Native-rate loudness and the downmixed feature extraction are independent.
         # Batch workers own their parallelism and avoid nested thread pools.
         data.flags.writeable = False
-        if parallel and len(data) >= rate:
+        if compute is not None:
+            from .audio import batches, measured_file, rhythm_from_spectra
+            from .tonality import keys, tonal_from_spectra
+
+            output = compute(data, rate, rms)
+            if isinstance(output, tuple):
+                loudness, rhythm, tonal = output
+                info = measured_file(path, data, rate, rms, stream, loudness)
+                power, onset = rhythm_from_spectra(batches(rhythm))
+                chroma, bass = tonal_from_spectra(batches(tonal))
+                features = _Features(power, onset, chroma, keys(chroma, bass, len(data) / rate))
+                del output, rhythm, tonal
+            else:
+                assert output is None or isinstance(output, float)
+                info = measured_file(path, data, rate, rms, stream, output)
+                features = _features(data, rate, rms)
+                compute = None
+            if on_audio:
+                on_audio(data)
+        elif parallel and len(data) >= rate:
             with ThreadPoolExecutor(max_workers=1) as pool:
                 measurement = pool.submit(measure, path, data, rate, rms, stream)
                 features = _features(data, rate, rms)
@@ -161,13 +186,15 @@ def prepare_snapshot(
             features = _features(data, rate, rms)
             if on_audio:
                 on_audio(data)
-        bpm, windows = features.timing(info, settings)
+        bpm, windows = features.timing(info, settings, compute)
     except (OSError, sf.SoundFileError) as error:
         raise ValueError(f"Could not read audio file ({path}): {error}") from error
     return PreparedTrack(info, features, settings, bpm, windows)
 
 
-def prepare(path: str | PathLike[str], settings: Settings | None = None) -> PreparedTrack:
+def prepare(
+    path: str | PathLike[str], settings: Settings | None = None, *, device: Device = "auto"
+) -> PreparedTrack:
     """Decode and measure one local audio file for repeated threshold adjustments.
 
     Parameters
@@ -176,6 +203,8 @@ def prepare(path: str | PathLike[str], settings: Settings | None = None) -> Prep
         Input audio file. The snapshot is independent of later file changes.
     settings : Settings or None
         Initial analysis settings, including any preferred tempo in BPM.
+    device : {"auto", "cpu", "cuda"}
+        Auto keeps individual tracks on the CPU. CUDA requires the optional cuda extra.
 
     Returns
     -------
@@ -185,14 +214,20 @@ def prepare(path: str | PathLike[str], settings: Settings | None = None) -> Prep
     Raises
     ------
     ValueError
-        If the input cannot be decoded as supported audio.
+        If the input cannot be decoded or the requested device is unavailable.
 
     Examples
     --------
     >>> prepared = prepare("song.mp3")
     >>> track = prepared.analyze()
     """
-    return prepare_snapshot(Path(path), settings or Settings.model_validate({}), parallel=True)
+    with accelerator(device, automatic=False) as compute:
+        try:
+            return prepare_snapshot(
+                Path(path), settings or Settings.model_validate({}), parallel=True, compute=compute
+            )
+        except DeviceError as error:
+            raise ValueError(str(error)) from error
 
 
 def analyze(
@@ -207,6 +242,7 @@ def analyze(
     bpm: float | None = None,
     bpm_range: tuple[float, float] | None = None,
     cache_dir: str | PathLike[str] | None = None,
+    device: Device = "auto",
 ) -> Track:
     """Analyze a local audio file without modifying it.
 
@@ -233,6 +269,9 @@ def analyze(
         Use either a range or a fixed tempo.
     cache_dir : str or path-like or None
         Optional trusted local directory for validated results. Disabled by default.
+    device : {"auto", "cpu", "cuda"}
+        Auto uses CPU for individual tracks. CUDA requires the optional cuda extra
+        and can produce small rounding differences.
 
     Returns
     -------
@@ -242,7 +281,7 @@ def analyze(
     Raises
     ------
     ValueError
-        If the input cannot be decoded as supported audio or a setting is invalid.
+        If decoding fails, a setting is invalid or the requested device is unavailable.
 
     Examples
     --------
@@ -259,18 +298,34 @@ def analyze(
         bpm=bpm,
         bpm_range=bpm_range,
     )
-    return analyze_file(Path(path), settings, cache_dir, parallel=True)
+    with accelerator(device, automatic=False) as compute:
+        return analyze_file(Path(path), settings, cache_dir, parallel=True, compute=compute)
 
 
 def analyze_file(
-    path: Path, settings: Settings, cache_dir: str | PathLike[str] | None, *, parallel: bool
+    path: Path,
+    settings: Settings,
+    cache_dir: str | PathLike[str] | None,
+    *,
+    parallel: bool,
+    compute: Compute | None = None,
+    fallback: bool = False,
 ) -> Track:
-    entry = CacheEntry.locate(path, Path(cache_dir), settings) if cache_dir is not None else None
+    entry = (
+        CacheEntry.locate(path, Path(cache_dir), settings, cuda=compute is not None)
+        if cache_dir is not None
+        else None
+    )
     if entry:
         hit = entry.load()
         if hit is not None:
             return hit
-    track = prepare_snapshot(path, settings, parallel=parallel).analyze()
+    try:
+        track = prepare_snapshot(path, settings, parallel=parallel, compute=compute).analyze()
+    except DeviceError as error:
+        if not fallback:
+            raise ValueError(str(error)) from error
+        return analyze_file(path, settings, cache_dir, parallel=parallel)
     if entry:
         entry.save(track)
     return track

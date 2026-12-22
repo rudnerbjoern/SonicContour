@@ -32,6 +32,7 @@ const showLevel = n => lightingView() ? String(n) : n.toFixed(2);
 const showDelta = n => (n > 0 ? "+" : "") + showLevel(n);
 
 let result, source, busy = false, dirty = false;
+let cudaReady = false;
 let marks = [], rampStart = null, tab = "detected";
 let zoom = 1, left = 0, frame = 0, scrubbing = false;
 
@@ -48,11 +49,50 @@ function notify(message) {
 
 function setBusy(value) {
   busy = value;
+  updateDeviceControls();
   for (const id of ["open", "demo", "run", "import", "ramp"]) $(id).disabled = busy;
   $("step").disabled = busy || rampStart !== null;
   for (const input of $("tune").querySelectorAll("input")) input.disabled = busy;
   $("hysteresis").disabled = busy || !wantsLighting();
   $("workspace").inert = busy;
+}
+
+function updateDeviceControls() {
+  $("device").disabled = busy || review.active;
+  $("benchmark").disabled = busy || review.active || !cudaReady || !source;
+}
+
+async function checkDevice() {
+  try {
+    const response = await fetch("/device");
+    if (!response.ok) throw new Error();
+    const info = await response.json();
+    if (info.status === "warming") {
+      $("gpuStatus").textContent = "Warming up CUDA…";
+      setTimeout(checkDevice, 750);
+      return;
+    }
+    cudaReady = info.status === "ready";
+    $("gpuStatus").textContent = cudaReady ? info.name + " · CUDA ready" : "CUDA unavailable · CPU ready";
+    $("gpuStatus").classList.toggle("ready", cudaReady);
+    $("cudaOption").disabled = !cudaReady;
+    updateDeviceControls();
+  } catch {
+    $("gpuStatus").textContent = "Could not check CUDA availability";
+  }
+}
+
+function showDevice(data) {
+  $("activeDevice").textContent = data.device.toUpperCase()
+    + (data.reused ? " features reused · " : " analysis · ") + data.seconds.toFixed(3) + " s";
+  $("timings").hidden = !data.benchmark;
+  if (!data.benchmark) return;
+  const longest = Math.max(data.benchmark.cpu, data.benchmark.cuda, .001);
+  for (const device of ["cpu", "cuda"]) {
+    const seconds = data.benchmark[device];
+    $(device + "Time").textContent = seconds.toFixed(3) + " s";
+    $(device + "Bar").style.width = (100 * seconds / longest) + "%";
+  }
 }
 
 function attachLighting(data, lighting) {
@@ -69,7 +109,7 @@ async function ensureLighting() {
   try {
     const response = await fetch("/lighting", {
       method: "POST", headers: {"Content-Type": "application/json"},
-      body: JSON.stringify({digest: result.digest, settings: result.track.settings, hysteresis: .2})
+      body: JSON.stringify({digest: result.digest, device: result.device, settings: result.track.settings, hysteresis: .2})
     });
     if (!response.ok) throw new Error();
     attachLighting(result, await response.json());
@@ -91,7 +131,7 @@ async function changeView() {
   refresh();
 }
 
-async function load(file, reanalyze = false) {
+async function load(file, reanalyze = false, benchmark = false) {
   if (busy || (reanalyze && review.active)) return;
   if (!reanalyze && (dirty || rampStart !== null || review.unsaved)
       && !confirm("Discard unsaved marks or review and open another track?")) return;
@@ -101,6 +141,8 @@ async function load(file, reanalyze = false) {
   }
   if (!$("tune").reportValidity()) return;
   const settings = new URLSearchParams(new FormData($("tune")));
+  settings.set("device", $("device").value);
+  if (benchmark) settings.set("benchmark", "1");
   // The optional A/B review scores lighting timing as well as track energy.
   if (review.active && !wantsLighting()) settings.set("hysteresis", "0.2");
   // A fixed tempo is specific to one recording.
@@ -111,7 +153,8 @@ async function load(file, reanalyze = false) {
   }
   audio.pause();
   setBusy(true);
-  notify("Analyzing locally… You can resume listening when the analysis is ready.");
+  notify(benchmark ? "Comparing CPU and CUDA on the same recording…" :
+    "Analyzing locally… You can resume listening when the analysis is ready.");
   try {
     if (!file) {
       const demo = await fetch("/demo.mp3");
@@ -142,6 +185,7 @@ async function load(file, reanalyze = false) {
       tab = blind() ? "manual" : "detected";
     }
     result = data;
+    showDevice(data);
     review.loaded();
     const track = result.track;
     $("workspace").hidden = false;
@@ -177,6 +221,8 @@ function pick(id, process) {
 pick("file", file => load(file));
 $("open").onclick = () => $("file").click();
 $("demo").onclick = () => load(null);
+$("device").onchange = () => { if (source) load(source, true); };
+$("benchmark").onclick = () => load(source, true, true);
 // Only one detection hint can cover the form at a time.
 let openHint = null;
 function showHint(button) {
@@ -600,6 +646,7 @@ function comparison() {
 }
 
 function refresh() {
+  updateDeviceControls();
   if (!result) return;
   updateUnloadGuard();
   review.observe();
@@ -758,4 +805,7 @@ window.onkeydown = e => {
 
 $("volume").oninput = () => { audio.volume = $("volume").valueAsNumber; };
 audio.volume = $("volume").valueAsNumber;
-window.addEventListener("DOMContentLoaded", () => load(null), {once: true});
+window.addEventListener("DOMContentLoaded", () => {
+  checkDevice();
+  load(null);
+}, {once: true});

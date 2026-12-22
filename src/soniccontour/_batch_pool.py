@@ -13,6 +13,7 @@ from typing import TYPE_CHECKING
 
 from pydantic import TypeAdapter
 
+from ._device import Compute, DeviceError
 from .models import Model, Settings, Track
 
 if TYPE_CHECKING:
@@ -29,6 +30,8 @@ class Request(Model):
     path: Path
     settings: Settings
     cache_dir: Path | None
+    accelerated: bool = False
+    fallback: bool = False
 
 
 # A valid analysis is an object. File errors are plain JSON strings.
@@ -48,12 +51,24 @@ class ProcessPool(AbstractContextManager["ProcessPool"]):
         self._children: list[subprocess.Popen[bytes]] = []
 
     def submit(
-        self, path: Path, settings: Settings, cache_dir: Path | None
+        self,
+        path: Path,
+        settings: Settings,
+        cache_dir: Path | None,
+        *,
+        compute: Compute | None = None,
+        fallback: bool = False,
     ) -> Future["BatchResult"]:
-        task = Request(path=path, settings=settings, cache_dir=cache_dir)
-        return self._threads.submit(self._run, task)
+        task = Request(
+            path=path,
+            settings=settings,
+            cache_dir=cache_dir,
+            accelerated=compute is not None,
+            fallback=fallback,
+        )
+        return self._threads.submit(self._run, task, compute)
 
-    def _run(self, task: Request) -> "BatchResult":
+    def _run(self, task: Request, compute: Compute | None) -> "BatchResult":
         from .batch import BatchResult
 
         try:
@@ -74,8 +89,14 @@ class ProcessPool(AbstractContextManager["ProcessPool"]):
             assert child.stdin is not None and child.stdout is not None
             child.stdin.write(task.model_dump_json().encode() + b"\n")
             child.stdin.flush()
-            result = reply.validate_json(child.stdout.readline())
-        except (OSError, ValueError) as error:
+            line = child.stdout.readline()
+            while line.startswith(b"@") and compute is not None:
+                from ._device_pipe import respond
+
+                respond(line[1:], child.stdout, child.stdin, compute)
+                line = child.stdout.readline()
+            result = reply.validate_json(line)
+        except (OSError, ValueError, DeviceError, MemoryError) as error:
             raise WorkerError("Batch worker unavailable or returned invalid data.") from error
         if isinstance(result, str):
             return BatchResult(task.path, None, result)

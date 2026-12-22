@@ -3,12 +3,16 @@
 
 import hashlib
 import json
+import os
+import time
 from collections.abc import Iterator
+from concurrent.futures import Future
 from contextlib import closing
 from http.client import HTTPConnection
 from io import BytesIO
 from pathlib import Path
 from threading import Thread
+from unittest.mock import patch
 
 import pytest
 import soundfile as sf
@@ -98,6 +102,51 @@ def test_listening_workspace(listener: int, tmp_path: Path) -> None:
         assert curve[event.start_s - 0.00001] == pytest.approx(event.before, abs=0.01)
     assert curve[track.file.duration_s] == track.at(track.file.duration_s).level
     assert result["seconds"] >= 0
+    assert result["device"] == "cpu" and not result["reused"]
+    again = json.loads(_request(listener, "/analyze?device=cpu", audio))
+    assert again["reused"] and "benchmark" not in again
+
+
+def test_device_lifecycle() -> None:
+    ready: Future[bool] = Future()
+    with (
+        patch("examples.listen.warmup", return_value=ready) as start,
+        patch("examples.listen.shutdown") as stop,
+        create_server() as server,
+    ):
+        start.assert_called_once_with("cuda", background=True, idle_timeout_s=None)
+        thread = Thread(target=server.serve_forever, kwargs={"poll_interval": 0.05})
+        thread.start()
+        try:
+            port = server.server_port
+            assert json.loads(_request(port, "/device"))["status"] == "warming"
+            ready.set_exception(ValueError("unavailable"))
+            assert json.loads(_request(port, "/device"))["status"] == "unavailable"
+            for query in ("device=cuda", "benchmark=1"):
+                _request(port, "/analyze?" + query, b"audio", status=503)
+        finally:
+            server.shutdown()
+            thread.join()
+    stop.assert_called_once()
+
+
+@pytest.mark.skipif(os.environ.get("SONICCONTOUR_TEST_CUDA") != "1", reason="Requires CUDA")
+def test_compare_devices(listener: int) -> None:
+    audio = _request(listener, "/demo.mp3")
+    deadline = time.monotonic() + 90
+    status = json.loads(_request(listener, "/device"))
+    while status["status"] == "warming" and time.monotonic() < deadline:
+        time.sleep(0.1)
+        status = json.loads(_request(listener, "/device"))
+    assert status["status"] == "ready" and status["name"]
+    baseline = json.loads(_request(listener, "/analyze?device=cuda", audio))
+    assert baseline["device"] == "cuda" and not baseline["reused"]
+    result = json.loads(_request(listener, "/analyze?device=cuda&benchmark=1", audio))
+    assert result["summary"] == baseline["summary"] and not result["reused"]
+    assert result["benchmark"]["cpu"] > 0
+    assert result["benchmark"]["cuda"] == result["seconds"] > 0
+    assert json.loads(_request(listener, "/analyze?device=cuda", audio))["reused"]
+    assert not json.loads(_request(listener, "/analyze?device=auto", audio))["reused"]
 
 
 def test_local_audio_preview(listener: int) -> None:
@@ -147,6 +196,8 @@ def test_fixed_bpm(listener: int) -> None:
         ("/analyze?bpm=nan", True, "audio/mpeg", 1, 400),
         ("/analyze?bpm=125&bpm=130", True, "audio/mpeg", 1, 400),
         ("/analyze?path=unknown", True, "audio/mpeg", 1, 400),
+        ("/analyze?device=unknown", True, "audio/mpeg", 1, 400),
+        ("/analyze?benchmark=2", True, "audio/mpeg", 1, 400),
     ],
 )
 def test_reject_before_upload(
@@ -191,6 +242,8 @@ def test_compare_snapshot(listener: int) -> None:
     snapshot = {k: v for k, v in request.items() if k != "variant"}
     lights = json.loads(send(snapshot, 200, route="/lighting"))
     send(dict(snapshot, digest="0" * 64), 409, route="/lighting")
+    send(dict(snapshot, device="cuda"), 409, route="/lighting")
+    send(dict(request, device="cuda"), 409)
     send(request, 400, route="/lighting")
     candidate = json.loads(send(request, 200))
     assert candidate["metrics"]["detector_identical"]

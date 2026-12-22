@@ -37,11 +37,15 @@ class CacheEntry:
     target: Path
 
     @classmethod
-    def locate(cls, path: Path, folder: Path, settings: Settings) -> "CacheEntry | None":
+    def locate(
+        cls, path: Path, folder: Path, settings: Settings, *, cuda: bool = False
+    ) -> "CacheEntry | None":
         try:
             stamp = _stamp(path)
             with path.open("rb") as stream:
                 key = hashlib.file_digest(stream, "sha256")
+            if cuda:
+                key.update(b"\0cuda-v1")
             for part in (_release(), _ANALYSIS_REVISION, path.name, settings.model_dump_json()):
                 key.update(b"\0" + part.encode())
             return cls(path, stamp, folder / (key.hexdigest() + ".cache"))

@@ -12,13 +12,15 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from io import BytesIO
 from pathlib import Path
 from tempfile import TemporaryDirectory
+from typing import Literal
 from urllib.parse import parse_qs, urlsplit
 
 import numpy as np
 import soundfile as sf
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, TypeAdapter
 
-from soniccontour import PreparedTrack, Settings, Track, lighting
+from soniccontour import PreparedTrack, Settings, Track, lighting, shutdown, warmup
+from soniccontour._device import Device, DeviceError, accelerator
 from soniccontour._experiment import Variant, score
 from soniccontour.analyzer import prepare_snapshot
 from soniccontour.audio import AudioArray, decode
@@ -44,7 +46,11 @@ _AUDIO_TYPES = {
     "audio/ogg",
 }
 _ANALYSIS_LOCK = threading.Lock()
-_ANALYSIS_PARAMS = frozenset({"bpm", "min_change", "min_beats", "persistent_beats", "hysteresis"})
+_ANALYSIS_PARAMS = frozenset(
+    {"bpm", "min_change", "min_beats", "persistent_beats", "hysteresis", "device", "benchmark"}
+)
+_DEVICE = TypeAdapter(Device)
+type _Engine = Literal["cpu", "cuda"]
 
 
 def _query(query: str) -> dict[str, str]:
@@ -84,6 +90,7 @@ class _Snapshot(BaseModel):
 
     model_config = ConfigDict(extra="forbid", allow_inf_nan=False)
     digest: str = Field(pattern=r"^[a-f0-9]{64}$")
+    device: _Engine = "cpu"
     settings: Settings
     hysteresis: float = Field(ge=0, lt=0.5)
 
@@ -96,7 +103,7 @@ class _Session:
     """Keep the most recent feature snapshot and peaks for this server only."""
 
     def __init__(self) -> None:
-        self._source: tuple[str, str] | None = None
+        self._source: tuple[str, str, _Engine] | None = None
         self._prepared: PreparedTrack | None = None
         self._peaks: list[float] = []
         self._control: Track | None = None
@@ -109,6 +116,7 @@ class _Session:
             or self._prepared is None
             or self._source is None
             or request.digest != self._source[0]
+            or request.device != self._source[2]
             or request.settings != control.settings
             or request.hysteresis != self._hysteresis
         ):
@@ -128,24 +136,35 @@ class _Session:
         }
         return json.dumps(data, allow_nan=False, separators=(",", ":")).encode()
 
-    def review(self, path: Path, settings: Settings, hysteresis: float | None) -> bytes:
+    def review(
+        self, path: Path, settings: Settings, hysteresis: float | None, device: _Engine = "cpu"
+    ) -> dict[str, object]:
         started = time.perf_counter()
         with path.open("rb") as stream:
             digest = hashlib.file_digest(stream, "sha256").hexdigest()
-        source = (digest, path.name)
-        if self._prepared is None or self._source != source:
+        source = (digest, path.name, device)
+        reused = self._prepared is not None and self._source == source
+        if not reused:
             peaks: list[float] = []
-            self._prepared = prepare_snapshot(
-                path, settings, parallel=True, on_audio=lambda data: peaks.extend(_waveform(data))
-            )
+            with accelerator(device, automatic=False) as compute:
+                self._prepared = prepare_snapshot(
+                    path,
+                    settings,
+                    parallel=True,
+                    compute=compute,
+                    on_audio=lambda data: peaks.extend(_waveform(data)),
+                )
             self._peaks = peaks
             self._source = source
+        assert self._prepared is not None
         self._control = None
         track = self._prepared.analyze(settings)
         self._control = track
         self._hysteresis = 0.2 if hysteresis is None else hysteresis
         elapsed = time.perf_counter() - started
-        data = {
+        data: dict[str, object] = {
+            "device": device,
+            "reused": reused,
             "track": track.model_dump(mode="json"),
             "summary": track.summary().model_dump(mode="json"),
             "seconds": round(elapsed, 3),
@@ -155,15 +174,62 @@ class _Session:
         }
         if hysteresis is not None:
             data["lighting"] = lighting(track, hysteresis=hysteresis).model_dump(mode="json")
-        return json.dumps(data, allow_nan=False, separators=(",", ":")).encode()
+        return data
 
 
 class _Server(ThreadingHTTPServer):
+    daemon_threads = False
+
     def __init__(self, port: int) -> None:
         self.session = _Session()
         self._demo: bytes | None = None
         self._demo_lock = threading.Lock()
         super().__init__(("127.0.0.1", port), _Handler)
+        self.ready = warmup("cuda", background=True, idle_timeout_s=None)
+
+    def server_close(self) -> None:
+        super().server_close()
+        if hasattr(self, "ready"):
+            shutdown()
+
+    def device_status(self) -> dict[str, str]:
+        if not self.ready.done():
+            return {"status": "warming"}
+        try:
+            if not self.ready.result():
+                return {"status": "unavailable"}
+        except ValueError:
+            return {"status": "unavailable"}
+        try:
+            from soniccontour._cuda import device_name
+
+            name = device_name()
+        except (ImportError, OSError, RuntimeError):
+            name = "NVIDIA GPU"
+        return {"status": "ready", "name": name}
+
+    def analyze(
+        self,
+        path: Path,
+        settings: Settings,
+        hysteresis: float | None,
+        device: Device,
+        benchmark: bool,
+    ) -> bytes:
+        engine: _Engine = "cuda" if device == "cuda" else "cpu"
+        if engine == "cuda" or benchmark:
+            if self.device_status()["status"] != "ready":
+                raise DeviceError("CUDA is not ready.")
+        if benchmark:
+            # Keep the previous snapshot intact if either run fails.
+            cpu, gpu = _Session(), _Session()
+            first = cpu.review(path, settings, hysteresis, "cpu")
+            second = gpu.review(path, settings, hysteresis, "cuda")
+            self.session, data = (gpu, second) if engine == "cuda" else (cpu, first)
+            data["benchmark"] = {"cpu": first["seconds"], "cuda": second["seconds"]}
+        else:
+            data = self.session.review(path, settings, hysteresis, engine)
+        return json.dumps(data, allow_nan=False, separators=(",", ":")).encode()
 
     def demo(self) -> bytes:
         """Render the house track once per server, even if several tabs open together."""
@@ -186,6 +252,9 @@ def _preview(path: Path) -> bytes:
 
 class _Handler(BaseHTTPRequestHandler):
     """Serve only bundled files and accept same-origin audio requests."""
+
+    # Bound idle browser connections while the server waits for handlers on exit.
+    timeout = 30
 
     @property
     def _host(self) -> str:
@@ -210,6 +279,9 @@ class _Handler(BaseHTTPRequestHandler):
     def do_GET(self) -> None:
         if self.headers.get("Host") != self._host:
             self.send_error(HTTPStatus.FORBIDDEN)
+        elif self.path == "/device":
+            assert isinstance(self.server, _Server)
+            self._reply(json.dumps(self.server.device_status()).encode(), "application/json")
         elif self.path == "/demo.mp3":
             assert isinstance(self.server, _Server)
             self._reply(self.server.demo(), "audio/mpeg")
@@ -264,12 +336,16 @@ class _Handler(BaseHTTPRequestHandler):
         try:
             length = int(self.headers.get("Content-Length", "0"))
             params = _query(target.query)
+            device = _DEVICE.validate_python(params.pop("device", "auto"))
+            benchmark = params.pop("benchmark", "0")
+            if benchmark not in {"0", "1"}:
+                raise ValueError
             hysteresis = float(params.pop("hysteresis")) if "hysteresis" in params else None
             if hysteresis is not None and not 0 <= hysteresis < 0.5:
                 raise ValueError
             settings = Settings.model_validate(params)
         except ValueError:
-            self._reply(b"Check the BPM and detection thresholds.", "text/plain", 400)
+            self._reply(b"Check the device, BPM and detection settings.", "text/plain", 400)
             return
         if not 0 < length <= _MAX_BYTES:
             self._reply(b"Choose a non-empty audio file up to 100 MiB.", "text/plain", 413)
@@ -293,7 +369,16 @@ class _Handler(BaseHTTPRequestHandler):
                 if target.path == "/preview":
                     result = _preview(path)
                 else:
-                    result = self.server.session.review(path, settings, hysteresis)
+                    result = self.server.analyze(
+                        path, settings, hysteresis, device, benchmark == "1"
+                    )
+        except DeviceError:
+            self._reply(
+                b"CUDA unavailable or out of resources. Choose CPU and try again.",
+                "text/plain",
+                503,
+            )
+            return
         except (ValueError, OSError, sf.SoundFileError):
             self._reply(
                 b"Choose mono or stereo MP3, PCM WAV, FLAC, PCM AIFF or Ogg Vorbis audio.",

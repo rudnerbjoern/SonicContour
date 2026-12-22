@@ -4,10 +4,12 @@
 import argparse
 import json
 import sys
+from collections.abc import Callable
 from pathlib import Path
 
+from ._device import Device, accelerator
 from .analyzer import analyze_file
-from .batch import BatchBackend, analyze_batch
+from .batch import BatchBackend, BatchResult, analyze_batch
 from .models import Model, Settings, Track, TrackSummary
 
 
@@ -18,8 +20,10 @@ class _Options(argparse.Namespace):
     batch: list[Path] | None
     workers: int | None
     backend: BatchBackend | None
+    device: Device | None
     cache_dir: Path | None
     output: Path | None
+    serve: bool
     schema: bool
     summary: bool
     lighting: bool
@@ -44,14 +48,20 @@ def _parser() -> argparse.ArgumentParser:
         "--batch", type=Path, nargs="+", metavar="AUDIO", help="Analyze a list of files in order"
     )
     parser.add_argument(
-        "--workers", type=int, help="Maximum concurrent files for --batch (1 runs sequentially)"
+        "--workers",
+        type=int,
+        help="Maximum concurrent files for --batch or --serve (1 runs sequentially)",
     )
     parser.add_argument(
         "--backend",
         choices=("auto", "thread", "process"),
-        help="Choose how --batch runs concurrent files (default auto)",
+        help="Choose how --batch or --serve runs concurrent files (default auto)",
+    )
+    parser.add_argument(
+        "--device", choices=("auto", "cpu", "cuda"), help="Select numerical device (default auto)"
     )
     parser.add_argument("--cache-dir", type=Path, help="Opt in to a local analysis cache")
+    parser.add_argument("--serve", action="store_true", help="Read JSON Lines requests from stdin")
     parser.add_argument("--schema", action="store_true", help="Print the JSON schema")
     parser.add_argument(
         "-o", "--output", type=Path, help="Write a new .json file instead of stdout"
@@ -95,6 +105,36 @@ def _export(track: Track, options: _Options, margin: float) -> Model:
     return track
 
 
+def _analysis(
+    options: _Options,
+) -> tuple[Settings, float, Callable[[BatchResult], dict[str, object]]]:
+    margin = 0.2 if options.hysteresis is None else options.hysteresis
+    if not 0 <= margin < 0.5:
+        raise ValueError("Hysteresis must be at least zero and less than 0.5.")
+    settings = Settings(
+        interval_s=options.interval_s,
+        min_change=options.min_change,
+        min_beats=options.min_beats,
+        persistent_beats=options.persistent_beats,
+        tempo_percent=options.tempo_percent,
+        tempo_seconds=options.tempo_seconds,
+        bpm=options.bpm,
+        bpm_range=(options.bpm_range[0], options.bpm_range[1]) if options.bpm_range else None,
+    )
+
+    def row(item: BatchResult) -> dict[str, object]:
+        result = _export(item.track, options, margin) if item.track is not None else None
+        return {
+            "path": str(item.path),
+            "track": result.model_dump(mode="json", exclude_unset=not options.lighting)
+            if result
+            else None,
+            "error": item.error,
+        }
+
+    return settings, margin, row
+
+
 def _payload(options: _Options) -> tuple[bytes, bool]:
     failed = False
     if options.schema:
@@ -106,43 +146,25 @@ def _payload(options: _Options) -> tuple[bytes, bool]:
             schema = (TrackSummary if options.summary else Track).model_json_schema()
         data = json.dumps(schema, indent=2, ensure_ascii=False)
     else:
-        margin = 0.2 if options.hysteresis is None else options.hysteresis
-        if not 0 <= margin < 0.5:
-            raise ValueError("Hysteresis must be at least zero and less than 0.5.")
-        settings = Settings(
-            interval_s=options.interval_s,
-            min_change=options.min_change,
-            min_beats=options.min_beats,
-            persistent_beats=options.persistent_beats,
-            tempo_percent=options.tempo_percent,
-            tempo_seconds=options.tempo_seconds,
-            bpm=options.bpm,
-            bpm_range=(options.bpm_range[0], options.bpm_range[1]) if options.bpm_range else None,
-        )
+        settings, margin, row = _analysis(options)
         if options.batch:
-            rows: list[dict[str, object]] = []
-            for item in analyze_batch(
+            items = analyze_batch(
                 options.batch,
                 settings=settings,
                 workers=options.workers,
                 backend=options.backend or "auto",
+                device=options.device or "auto",
                 cache_dir=options.cache_dir,
-            ):
-                result = _export(item.track, options, margin) if item.track is not None else None
-                failed |= item.error is not None
-                rows.append(
-                    {
-                        "path": str(item.path),
-                        "track": result.model_dump(mode="json", exclude_unset=not options.lighting)
-                        if result
-                        else None,
-                        "error": item.error,
-                    }
-                )
+            )
+            failed = any(item.error is not None for item in items)
+            rows = [row(item) for item in items]
             data = json.dumps(rows, ensure_ascii=False, indent=2, allow_nan=False)
         else:
             assert options.file is not None
-            track = analyze_file(options.file, settings, options.cache_dir, parallel=True)
+            with accelerator(options.device or "auto", automatic=False) as compute:
+                track = analyze_file(
+                    options.file, settings, options.cache_dir, parallel=True, compute=compute
+                )
             data = _export(track, options, margin).model_dump_json(
                 indent=2, exclude_unset=not options.lighting
             )
@@ -159,19 +181,42 @@ def main() -> None:
     """
     parser = _parser()
     options = parser.parse_args(namespace=_Options())
-    if sum((options.schema, options.file is not None, options.batch is not None)) != 1:
-        parser.error("Provide an audio file, --batch or --schema.")
-    if options.workers is not None and (not options.batch or options.workers < 1):
-        parser.error("--workers requires --batch and a positive integer.")
-    if options.backend is not None and not options.batch:
-        parser.error("--backend requires --batch.")
+    if (
+        sum((options.serve, options.schema, options.file is not None, options.batch is not None))
+        != 1
+    ):
+        parser.error("Provide an audio file, --batch, --serve or --schema.")
+    if options.serve and options.output:
+        parser.error("--serve writes replies to stdout and cannot use --output.")
+    batch_mode = options.batch or options.serve
+    if options.workers is not None and (not batch_mode or options.workers < 1):
+        parser.error("--workers requires --batch or --serve and a positive integer.")
+    if options.backend is not None and not batch_mode:
+        parser.error("--backend requires --batch or --serve.")
+    if options.schema and options.device:
+        parser.error("--device requires an audio file, --batch or --serve.")
     if options.schema and options.cache_dir is not None:
-        parser.error("--cache-dir requires an audio file or --batch.")
+        parser.error("--cache-dir requires an audio file, --batch or --serve.")
     if options.hysteresis is not None and (not options.lighting or options.schema):
         parser.error("--hysteresis requires an audio file and --lighting.")
     if options.output and options.output.suffix.lower() != ".json":
         parser.error("The output filename must end in .json.")
     try:
+        if options.serve:
+            from .worker import serve
+
+            settings, _, row = _analysis(options)
+            serve(
+                sys.stdin.buffer,
+                sys.stdout.buffer,
+                settings=settings,
+                row=row,
+                workers=options.workers,
+                backend=options.backend or "auto",
+                device=options.device or "auto",
+                cache_dir=options.cache_dir,
+            )
+            return
         payload, failed = _payload(options)
         if options.output:
             with options.output.open("xb") as handle:

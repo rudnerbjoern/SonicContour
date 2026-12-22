@@ -3,6 +3,7 @@
 
 from typing import TYPE_CHECKING
 
+from ._device import shutdown, warmup
 from .analyzer import PreparedTrack, analyze, prepare
 from .batch import BatchResult, analyze_batch
 from .lighting import lighting
@@ -22,6 +23,8 @@ def __getattr__(name: str) -> object:
 
 
 __all__ = [
+    "warmup",
+    "shutdown",
     "BatchResult",
     "analyze_batch",
     "Change",

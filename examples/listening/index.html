@@ -27,6 +27,25 @@
   <main>
     <div id="drop">Drop MP3, WAV, FLAC, AIFF or Ogg Vorbis here</div>
     <p id="status" role="status">Preparing the demo…</p>
+    <section id="compute" aria-label="Analysis device">
+      <div class="row">
+        <label for="device">Analysis device</label>
+        <select id="device">
+          <option value="auto">Auto (CPU)</option>
+          <option value="cpu">CPU</option>
+          <option value="cuda" id="cudaOption" disabled>CUDA</option>
+        </select>
+        <span id="gpuStatus" role="status">Checking CUDA…</span>
+        <span class="spacer"></span>
+        <span id="activeDevice"></span>
+        <button id="benchmark" disabled>Compare CPU &amp; CUDA</button>
+      </div>
+      <div id="timings" role="status" hidden>
+        <div>CPU <span class="meter"><span id="cpuBar"></span></span><strong id="cpuTime"></strong></div>
+        <div>CUDA <span class="meter"><span id="cudaBar"></span></span><strong id="cudaTime"></strong></div>
+        <p>One fresh analysis per device, CPU first. GPU warm-up and upload time excluded.</p>
+      </div>
+    </section>
     <section id="workspace" hidden>
       <div class="summary">
         <div class="identity"><div class="disc" aria-hidden="true"></div>
@@ -139,11 +158,15 @@
               <svg viewBox="0 0 24 24"><path id="playIcon" d="M6 3v18l15-9z"/></svg>
             </button>
             <button id="next" title="Next change or mark" aria-label="Next change or mark"><svg viewBox="0 0 24 24"><path d="M17 5h2v14h-2zM5 5v14l11-7z"/></svg></button>
+            <label class="row sound" title="Volume">
+              <svg viewBox="0 0 24 24" aria-hidden="true">
+                <path d="M3 9h4l5-4v14l-5-4H3z"/>
+                <path d="M15 9a4 4 0 0 1 0 6m3-9a8 8 0 0 1 0 12" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>
+              </svg>
+              <input id="volume" type="range" min="0" max="1" step="0.01" value="0.5" aria-label="Volume">
+            </label>
           </div>
-          <div class="row sound">
-            <div class="live" id="live"></div>
-            <input id="volume" type="range" min="0" max="1" step="0.01" value="0.5" aria-label="Volume" title="Volume">
-          </div>
+          <div class="live" id="live"></div>
         </div>
         <div class="row actions">
           <button id="step">＋ Mark step <kbd>M</kbd></button>

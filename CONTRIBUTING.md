@@ -24,6 +24,14 @@ release simulations. They use mocked GitHub responses and make no network reques
 
 For release validation, install the wheel in a separate environment and run the CLI outside the checkout. Verify that `soniccontour --schema` matches the packaged schema and that `py.typed` is present. Inspect both release archives. See [the workflow](.github/workflows/checks.yml) for the automated checks.
 
+## Optional CUDA checks
+
+On an NVIDIA host with a CUDA 13 compatible driver, set the environment
+variable `SONICCONTOUR_TEST_CUDA=1` and run
+`uv run --locked --extra cuda pytest tests/test_cuda.py`. The real-device
+test compares generated audio through both thread and process backends.
+The default suite also checks the dispatch and fallback paths without CUDA.
+
 ## GitHub Pages
 
 The site lives in `website/`. Run the following in a Git checkout from

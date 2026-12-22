@@ -1,6 +1,8 @@
 # SPDX-License-Identifier: GPL-3.0-only
 """Pitch-class distributions and modulation tracking."""
 
+from collections.abc import Iterator
+
 import numpy as np
 from numpy.typing import NDArray
 
@@ -38,14 +40,17 @@ def tonal_features(y: AudioArray) -> tuple[FeatureArray, FeatureArray]:
     ndarray
         Corresponding weights for peaks between 42 and 185 Hz.
     """
+    return tonal_from_spectra(spectra(y, 4916, RATE // CHROMA_FPS, 8192))
+
+
+def tonal_from_spectra(magnitudes: Iterator[AudioArray]) -> tuple[FeatureArray, FeatureArray]:
     # Track spectral peaks on a log-frequency axis and compensate global detuning.
-    hop = RATE // CHROMA_FPS
     rows: list[NDArray[np.intp]] = []
     bins: list[FeatureArray] = []
     amplitudes: list[AudioArray] = []
     start = 0
     # Zero-pad a ~410 ms Hann window for precise interpolation of spectral peaks.
-    for mag in spectra(y, 4916, hop, 8192):
+    for mag in magnitudes:
         m = mag[:, :1300]
         r, b = np.where(
             (m[:, 1:-1] > m[:, :-2])
