@@ -59,9 +59,10 @@ Older results can lack normalized or peak energy. Those fields remain
 
 Use `prepare(path, settings=None) -> PreparedTrack` to capture a recording in
 memory and `prepared.analyze(settings=None) -> Track` to adjust the thresholds.
-For a collection, `analyze_batch(paths, *, settings=None, workers=None, cache_dir=None)`
+For a collection, `analyze_batch(paths, *, settings=None, workers=None, cache_dir=None, backend="auto")`
 returns a list of `BatchResult` objects. Each contains `path`, `track` and `error`.
-Specify a private `cache_dir` for persistent results with either `analyze` or
+Choose `backend="thread"` or `backend="process"` to override automatic selection.
+Use `workers=1` to run sequentially. Specify a private `cache_dir` for persistent results with either `analyze` or
 `analyze_batch`. See [examples and cache invalidation](performance.md).
 
 ## Tempo selection

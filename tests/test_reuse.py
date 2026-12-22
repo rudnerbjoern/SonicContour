@@ -136,10 +136,10 @@ def test_batch_worker_limits_and_errors(recording: Path, monkeypatch: pytest.Mon
     # Reserve 512 MiB for the host and 512 MiB per concurrent file.
     for available, expected in [(0, 1), (1536 * 1024**2 - 1, 1), (1536 * 1024**2, 2)]:
         with patch.object(batch, "_available_bytes", return_value=available):
-            assert batch._worker_limit(inputs, 4) == expected
+            assert batch._plan(inputs, 4, "auto", None).limit == expected
     monkeypatch.setattr(batch, "_available_bytes", lambda: 8 * 1024**3)
-    assert batch._worker_limit(inputs, None) == 2
-    assert batch._worker_limit(inputs, 4) == 3
+    assert batch._plan(inputs, None, "auto", None).limit == 2
+    assert batch._plan(inputs, 4, "auto", None).limit == 3
     with patch("soniccontour.analyzer.ThreadPoolExecutor", side_effect=AssertionError):
         assert analyze_batch(inputs) == sequential
 

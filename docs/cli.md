@@ -59,19 +59,25 @@ Choose a single input path, `--batch` or `--schema`. The schema option exports t
 ```sh
 soniccontour --batch "first.mp3" "second.mp3" --workers 2 -o results.json
 soniccontour --batch "first.mp3" "second.mp3" --lighting --workers 1
+soniccontour --batch "first.mp3" "second.mp3" --backend process --workers 2
 soniccontour "first.mp3" --cache-dir "/path/to/private/cache"
 ```
 
 With `--batch`, the JSON array follows input order. Each object has a `path`,
-a `track` containing the normal detailed or lighting result and an `error`
+a `track` containing the detailed, summary or lighting result and an `error`
 set to null. For an unreadable file, `track` is null and `error` describes the
 failure. The command writes the full array and exits with status 1 if any file
 failed. Invalid argument combinations exit with status 2. A single positional
 path keeps the original JSON format.
 
-`--workers` sets an upper limit for concurrent files. One runs sequentially.
-The default allows up to two, subject to CPU and memory limits. `--cache-dir`
-enables a [persistent local cache](performance.md#optional-result-cache) for
+`--backend auto` is the default for batches. It uses processes for larger
+uncached workloads and threads for smaller batches or when a cache directory
+is supplied. Choose `--backend thread` or `--backend process` to select the
+execution method explicitly. `--workers` limits concurrent files for either
+method. One runs sequentially. Available CPUs and memory can further reduce
+concurrency. See [batch scheduling](performance.md#analyze-multiple-files).
+
+`--cache-dir` enables a [persistent local cache](performance.md#optional-result-cache) for
 a single path or a batch. It is independent of the output JSON.
 
 ## Lighting export

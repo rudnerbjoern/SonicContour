@@ -46,7 +46,8 @@ All package modules live in [src/soniccontour](../src/soniccontour/).
 | --- | --- |
 | `__init__.py` | Export public analysis, playback and lighting APIs |
 | `analyzer.py` | Prepare one recording and apply settings to its features |
-| `batch.py` | Bound concurrent inputs by CPU and memory and collect ordered results |
+| `batch.py`, `_batch_resources.py` | Select threads or processes, estimate file costs and schedule ordered results within CPU and memory budgets |
+| `_batch_pool.py`, `_batch_worker.py` | Reuse child interpreters and exchange analysis requests and results over private pipes |
 | `cache.py` | Verify content, settings and version and atomically store opt-in results |
 | `_formats.py` | Identify supported streams and read encoding details, titles and artists |
 | `audio.py` | Decode, measure original audio, resample and extract rhythmic features |

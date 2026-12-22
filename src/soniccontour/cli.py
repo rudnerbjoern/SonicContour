@@ -7,7 +7,7 @@ import sys
 from pathlib import Path
 
 from .analyzer import analyze_file
-from .batch import analyze_batch
+from .batch import BatchBackend, analyze_batch
 from .models import Model, Settings, Track, TrackSummary
 
 
@@ -17,6 +17,7 @@ class _Options(argparse.Namespace):
     file: Path | None
     batch: list[Path] | None
     workers: int | None
+    backend: BatchBackend | None
     cache_dir: Path | None
     output: Path | None
     schema: bool
@@ -44,6 +45,11 @@ def _parser() -> argparse.ArgumentParser:
     )
     parser.add_argument(
         "--workers", type=int, help="Maximum concurrent files for --batch (1 runs sequentially)"
+    )
+    parser.add_argument(
+        "--backend",
+        choices=("auto", "thread", "process"),
+        help="Choose how --batch runs concurrent files (default auto)",
     )
     parser.add_argument("--cache-dir", type=Path, help="Opt in to a local analysis cache")
     parser.add_argument("--schema", action="store_true", help="Print the JSON schema")
@@ -119,6 +125,7 @@ def _payload(options: _Options) -> tuple[bytes, bool]:
                 options.batch,
                 settings=settings,
                 workers=options.workers,
+                backend=options.backend or "auto",
                 cache_dir=options.cache_dir,
             ):
                 result = _export(item.track, options, margin) if item.track is not None else None
@@ -156,6 +163,8 @@ def main() -> None:
         parser.error("Provide an audio file, --batch or --schema.")
     if options.workers is not None and (not options.batch or options.workers < 1):
         parser.error("--workers requires --batch and a positive integer.")
+    if options.backend is not None and not options.batch:
+        parser.error("--backend requires --batch.")
     if options.schema and options.cache_dir is not None:
         parser.error("--cache-dir requires an audio file or --batch.")
     if options.hysteresis is not None and (not options.lighting or options.schema):

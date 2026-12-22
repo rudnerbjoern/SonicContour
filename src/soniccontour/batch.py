@@ -1,20 +1,20 @@
 # SPDX-License-Identifier: GPL-3.0-only
 """Ordered offline analysis with bounded file-level concurrency."""
 
-import os
-import sys
-from collections.abc import Iterable
-from concurrent.futures import ThreadPoolExecutor
+from collections.abc import Callable, Iterable
+from concurrent.futures import FIRST_COMPLETED, Future, ThreadPoolExecutor, wait
 from dataclasses import dataclass
 from os import PathLike
 from pathlib import Path
+from typing import Literal
 
-import soundfile as sf
-
+from ._batch_pool import ProcessPool, WorkerError
+from ._batch_resources import available_bytes as _available_bytes
+from ._batch_resources import cpu_limit, fits, inspect_file
 from .analyzer import analyze_file
 from .models import Settings, Track
 
-_MIB = 1024**2
+type BatchBackend = Literal["auto", "thread", "process"]
 
 
 @dataclass(frozen=True, slots=True)
@@ -26,61 +26,79 @@ class BatchResult:
     error: str | None
 
 
-def _available_bytes() -> int:
-    """Estimate free physical memory. Unknown budgets force sequential analysis."""
-    if sys.platform == "win32":
-        import ctypes
-        from ctypes import wintypes
-
-        class MemoryStatus(ctypes.Structure):
-            _fields_ = [
-                ("size", wintypes.DWORD),
-                ("load", wintypes.DWORD),
-                ("total", ctypes.c_uint64),
-                ("available", ctypes.c_uint64),
-                ("other", ctypes.c_uint64 * 5),
-            ]
-
-        status = MemoryStatus()
-        status.size = ctypes.sizeof(status)
-        if ctypes.windll.kernel32.GlobalMemoryStatusEx(ctypes.byref(status)):
-            return int(status.available)
-    elif sys.platform == "linux":
-        try:
-            for line in Path("/proc/meminfo").read_text().splitlines():
-                if line.startswith("MemAvailable:"):
-                    available = int(line.split()[1]) * 1024
-                    group = Path("/sys/fs/cgroup")
-                    limit = group / "memory.max"
-                    if limit.exists() and (value := limit.read_text().strip()) != "max":
-                        available = min(
-                            available, int(value) - int((group / "memory.current").read_text())
-                        )
-                    return available
-        except (OSError, ValueError, IndexError):
-            return 0
-    return 0
+@dataclass(frozen=True, slots=True)
+class _Plan:
+    limit: int
+    processes: bool
+    sizes: list[int]
 
 
-def _worker_limit(paths: list[Path], requested: int | None) -> int:
-    if requested is not None and (type(requested) is not int or requested < 1):
-        raise ValueError("workers must be a positive integer.")
-    cpus = os.process_cpu_count() if sys.version_info >= (3, 13) else os.cpu_count()
-    limit = min(len(paths), requested or 2, cpus or 1)
-    if limit <= 1:
-        return 1
-    # Reserve space for the host, decoded audio, filter copies and FFT workspaces.
-    budget = _available_bytes() - 512 * _MIB
-    per_worker = 512 * _MIB
-    if budget < 2 * per_worker:
-        return 1
-    for path in paths:
-        try:
-            with path.open("rb") as stream, sf.SoundFile(stream) as source:
-                per_worker = max(per_worker, 128 * _MIB + len(source) * source.channels * 24)
-        except (OSError, sf.SoundFileError, ValueError):
-            continue  # Report a bad input in its original position.
-    return max(1, min(limit, budget // per_worker))
+def _use_processes(
+    backend: BatchBackend, count: int, duration_s: float, cache_dir: Path | None
+) -> bool:
+    # Avoid paying interpreter startup costs for short jobs or likely cache hits.
+    return backend == "process" or (
+        backend == "auto" and cache_dir is None and count >= 8 and duration_s >= 480
+    )
+
+
+def _plan(
+    paths: list[Path], requested: int | None, backend: BatchBackend, cache_dir: Path | None
+) -> _Plan:
+    if backend not in ("auto", "thread", "process"):
+        raise ValueError("backend must be auto, thread or process.")
+    limit = cpu_limit(len(paths), requested)
+    if limit == 1:
+        return _Plan(1, False, [])
+    available = _available_bytes()
+    if not available:
+        return _Plan(1, False, [])
+    files = [inspect_file(path) for path in paths]
+    sizes = [size for size, _ in files]
+    processes = _use_processes(backend, len(paths), sum(d for _, d in files), cache_dir)
+    if not processes and requested is None:
+        limit = min(limit, 2)
+    return _Plan(_capacity(sizes, limit, available), processes, sizes)
+
+
+def _capacity(sizes: list[int], limit: int, available: int) -> int:
+    """Bound the pool by the cheapest concurrent set. Admission checks actual files."""
+    reserved = 0
+    for index, size in enumerate(sorted(sizes)[:limit]):
+        if not fits(size, reserved, available):
+            return max(1, index)
+        reserved += size
+    return limit
+
+
+def _dispatch(
+    paths: list[Path], plan: _Plan, submit: Callable[[Path], Future[BatchResult]]
+) -> list[BatchResult | None]:
+    """Drain running work on infrastructure failure. Leave unfinished slots for retry."""
+    results: list[BatchResult | None] = [None] * len(paths)
+    active: dict[Future[BatchResult], int] = {}
+    reserved = 0
+    cursor = 0
+    failed = False
+    while active or (not failed and cursor < len(paths)):
+        available = _available_bytes()
+        while not failed and cursor < len(paths) and len(active) < plan.limit:
+            size = plan.sizes[cursor]
+            # Always allow one recording to make progress, even on an unknown budget.
+            if active and not fits(size, reserved, available):
+                break
+            active[submit(paths[cursor])] = cursor
+            reserved += size
+            cursor += 1
+        completed, _ = wait(active, return_when=FIRST_COMPLETED)
+        for future in completed:
+            index = active.pop(future)
+            reserved -= plan.sizes[index]
+            try:
+                results[index] = future.result()
+            except WorkerError:
+                failed = True
+    return results
 
 
 def analyze_batch(
@@ -89,6 +107,7 @@ def analyze_batch(
     settings: Settings | None = None,
     workers: int | None = None,
     cache_dir: str | PathLike[str] | None = None,
+    backend: BatchBackend = "auto",
 ) -> list[BatchResult]:
     """Analyze local files in input order with independent error reporting.
 
@@ -99,10 +118,16 @@ def analyze_batch(
     settings : Settings or None
         Shared detection settings, with the same defaults as `analyze`.
     workers : int or None
-        Positive upper bound on concurrent files. One runs sequentially.
-        Default at most two, subject to available processors and memory.
+        Positive concurrency ceiling. One runs sequentially. Defaults to half
+        the logical CPUs for processes and at most two threads. Available
+        memory and CPU count can reduce concurrency.
     cache_dir : str or path-like or None
         Optional trusted local result directory shared by all files.
+    backend : {"auto", "thread", "process"}
+        Auto uses processes for at least eight inputs totaling at least
+        480 seconds without a cache directory. Otherwise it uses threads.
+        Processes are reused within the call. If a child fails, unfinished
+        inputs are retried sequentially in the caller.
 
     Returns
     -------
@@ -112,23 +137,29 @@ def analyze_batch(
     Raises
     ------
     ValueError
-        If the worker limit is invalid.
+        If the worker limit or backend is invalid.
 
     Examples
     --------
     >>> results = analyze_batch(["first.mp3", "second.mp3"], workers=2)
     """
     sources = [Path(p) for p in paths]
-    limit = _worker_limit(sources, workers)
+    directory = Path(cache_dir) if cache_dir is not None else None
+    plan = _plan(sources, workers, backend, directory)
     options = settings or Settings.model_validate({})
 
     def process(path: Path) -> BatchResult:
         try:
-            return BatchResult(path, analyze_file(path, options, cache_dir, parallel=False), None)
+            return BatchResult(path, analyze_file(path, options, directory, parallel=False), None)
         except (OSError, ValueError) as error:
             return BatchResult(path, None, str(error))
 
-    if limit == 1:
+    if plan.limit == 1:
         return [process(p) for p in sources]
-    with ThreadPoolExecutor(max_workers=limit) as pool:
-        return list(pool.map(process, sources))
+    if plan.processes:
+        with ProcessPool(plan.limit) as children:
+            rows = _dispatch(sources, plan, lambda path: children.submit(path, options, directory))
+    else:
+        with ThreadPoolExecutor(max_workers=plan.limit) as threads:
+            rows = _dispatch(sources, plan, lambda path: threads.submit(process, path))
+    return [row if row is not None else process(sources[i]) for i, row in enumerate(rows)]

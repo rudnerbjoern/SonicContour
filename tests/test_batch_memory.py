@@ -3,13 +3,13 @@
 
 import ctypes
 import sys
-from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from unittest.mock import patch
 
 import pytest
 
-from soniccontour import analyze_batch, batch
+from soniccontour import _batch_resources as resources
+from soniccontour import batch
 
 _MIB = 1024**2
 
@@ -21,20 +21,16 @@ def _check_workers(tmp_path: Path, platform: str, expected: int) -> None:
     def local_path(path: str | Path) -> Path:
         return path if isinstance(path, Path) else system_files[path]
 
-    # Missing inputs exercise scheduling and still return one error per path.
+    # Missing inputs use the minimum per-file estimate.
     paths = [tmp_path / f"missing-{i}.mp3" for i in range(10)]
     with (
-        patch.object(batch, "sys", platform=platform, version_info=sys.version_info),
-        patch.object(batch, "os") as host,
-        patch.object(batch, "Path", local_path),
-        patch.object(batch, "ThreadPoolExecutor", wraps=ThreadPoolExecutor) as pool,
+        patch.object(resources, "sys", platform=platform, version_info=sys.version_info),
+        patch.object(resources, "os") as host,
+        patch.object(resources, "Path", local_path),
     ):
         host.cpu_count.return_value = host.process_cpu_count.return_value = 10
-        results = analyze_batch(paths, workers=10)
-        if expected == 1:
-            pool.assert_not_called()
-        else:
-            pool.assert_called_once_with(max_workers=expected)
+        assert batch._plan(paths, 10, "auto", None).limit == expected
+        results = batch.analyze_batch(paths, workers=10)
     assert [row.path for row in results] == paths
     assert all(row.error and row.track is None for row in results)
 
@@ -49,13 +45,14 @@ def test_windows_memory(tmp_path: Path, success: bool) -> None:
         assert status is not None and status.size == ctypes.sizeof(status)
         status.total = 16 * 1024**3
         status.available = 5 * 1024**3
+        status.available_commit = 8 * 1024**3
         return int(success)
 
     with patch.object(ctypes, "windll", create=True) as dll:
         dll.kernel32.GlobalMemoryStatusEx.side_effect = fill_status
         # 5 GiB allows nine workers after reserving 512 MiB for the host.
         _check_workers(tmp_path, "win32", 9 if success else 1)
-        dll.kernel32.GlobalMemoryStatusEx.assert_called_once()
+        dll.kernel32.GlobalMemoryStatusEx.assert_called()
 
 
 @pytest.mark.parametrize(

@@ -154,9 +154,9 @@ def measure(path: Path, folder: Path, count: int, workers: int) -> None:
         stats["cache_hit_ms"] = round(median(times), 3)
     if count:
         if hasattr(sc, "analyze_batch"):
-            from soniccontour.batch import _worker_limit
+            from soniccontour.batch import _plan
 
-            stats["workers_limit"] = _worker_limit([path] * count, workers)
+            stats["workers_limit"] = _plan([path] * count, workers, "auto", None).limit
         else:
             stats["workers_limit"] = 1
         start = perf_counter()
