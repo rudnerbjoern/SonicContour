@@ -4,6 +4,12 @@ Read [the analysis methods](docs/algorithms.md) and [architecture](docs/architec
 
 ## Git and GitHub approvals
 
+### Creating and switching local branches
+
+Create and switch local branches as needed for the owner's current task without asking for separate approval. This includes switching to an existing branch. Use the branch and starting point specified by the owner or infer them from the task and repository state.
+
+Check the current branch, working tree and index first. Preserve staged and unstaged work. If the target is ambiguous or a switch would overwrite changes, stop and explain the blocker. Never force a switch or reset an existing branch under this permission.
+
 ### Synchronizing local main
 
 When the owner requests a local sync of `main`, perform the following actions as needed without asking for separate approval.
@@ -27,7 +33,7 @@ The owner's explicit request to commit or push is approval for the requested act
 ### All other Git and GitHub changes
 
 - Outside the exceptions above, never perform any local or remote Git mutation without the owner's prior explicit approval for that action and target. Only read-only inspection is allowed by default.
-- This includes staging, unstaging, committing, switching or changing branches, fetching, pulling, pushing, merging, rebasing, resetting, restoring, stashing, and changing tags, worktrees, remotes or Git configuration.
+- This includes staging, unstaging, committing, renaming or deleting branches, fetching, pulling, pushing, merging, rebasing, resetting, restoring, stashing, and changing tags, worktrees, remotes or Git configuration.
 - The same rule applies to GitHub changes, including pull requests, repository settings, workflow runs, releases, deployments and package publication.
 - State the proposed actions and targets and wait for explicit approval. A general task request, tool access, authentication or approval of a different action grants no permission. A single approval covers only the actions explicitly listed and approved.
 - This rule takes precedence over all workflow instructions below. It also applies to scripts, automation and cleanup. Check their effects before running them.

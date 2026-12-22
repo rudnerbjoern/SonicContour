@@ -7,7 +7,6 @@ import os
 import re
 import subprocess
 import sys
-import time
 import tomllib
 from pathlib import Path
 
@@ -76,30 +75,26 @@ def _release_branch(sha: str) -> str | None:
 
 
 def _main_run(sha: str, manual: bool) -> int:
-    # The release workflow can start before the checks for the same push.
-    # A manual Checks run on main also allows refreshing expired CI artifacts.
+    """Bind automatic publication to the triggering run and manual recovery to the latest."""
     allowed = {"push", "workflow_dispatch"} if manual else {"push"}
     path = _api(f"actions/workflows/checks.yml/runs?branch=main&head_sha={sha}&per_page=100")
-    deadline = time.monotonic() + 15 * 60
-    while time.monotonic() < deadline:
-        runs = json.loads(_gh("api", path))["workflow_runs"]
-        matching = [
-            run
-            for run in runs
-            if run["event"] in allowed
-            and run["head_branch"] == "main"
-            and run["head_sha"] == sha
-            and run["repository"]["full_name"] == os.environ["GH_REPO"]
-        ]
-        if matching:
-            run = max(matching, key=lambda item: int(item["id"]))
-            if run["status"] == "completed":
-                if run["conclusion"] != "success":
-                    raise SystemExit("The main checks failed. Review the run before retrying.")
-                return int(run["id"])
-        print(f"Waiting for Check SonicContour on main at {sha} ...", flush=True)
-        time.sleep(15)
-    raise SystemExit("No successful checks in 15 minutes. Check the main run and retry.")
+    runs = json.loads(_gh("api", path))["workflow_runs"]
+    matching = [
+        run
+        for run in runs
+        if run["event"] in allowed
+        and run["head_branch"] == "main"
+        and run["head_sha"] == sha
+        and run["repository"]["full_name"] == os.environ["GH_REPO"]
+    ]
+    if not matching:
+        raise SystemExit("No matching main checks for the release commit.")
+    run = max(matching, key=lambda item: int(item["id"]))
+    if not manual and str(run["id"]) != os.environ.get("CHECKS_RUN_ID"):
+        raise SystemExit("The triggering run does not match the main checks.")
+    if run["status"] != "completed" or run["conclusion"] != "success":
+        raise SystemExit("The main checks failed or are still running.")
+    return int(run["id"])
 
 
 def _verify_tag(tag: str, sha: str, *, required: bool = False) -> None:
@@ -115,8 +110,11 @@ def _verify_tag(tag: str, sha: str, *, required: bool = False) -> None:
 def prepare(sha: str) -> None:
     """Require the selected commit, matching version and successful CI before publishing."""
     event = os.environ["GITHUB_EVENT_NAME"]
-    if os.environ["GITHUB_REF"] != "refs/heads/main" or event not in {"push", "workflow_dispatch"}:
-        raise SystemExit("Releases require a push or manual run on main.")
+    if os.environ["GITHUB_REF"] != "refs/heads/main" or event not in {
+        "workflow_run",
+        "workflow_dispatch",
+    }:
+        raise SystemExit("Releases require completed checks or a manual run on main.")
     manual = event == "workflow_dispatch"
     branch = None if manual else _release_branch(sha)
     if not manual and branch is None:

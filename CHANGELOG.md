@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Reuse successful Windows and macOS checks after a merge when the tested files are identical. Releases now wait for GitHub's completion event and use the Linux packages from the matching run on `main`.
+
 ## 0.5.0 — 2026-12-22
 
 - Analyze music on macOS with Apple silicon using the standard CPU installation. Batch scheduling reads native memory statistics on macOS, Linux and Windows.

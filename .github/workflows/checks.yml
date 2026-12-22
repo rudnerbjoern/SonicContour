@@ -11,13 +11,36 @@ permissions:
   pull-requests: read
 
 jobs:
+  plan:
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    permissions:
+      actions: read
+      contents: read
+      pull-requests: read
+    outputs:
+      reuse: ${{ steps.compare.outputs.reuse }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout: .github/scripts
+      - name: Compare the merged tree with the successful PR checks
+        id: compare
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: python3 -I .github/scripts/check_matrix.py
+
   verify:
+    needs: plan
+    if: "!cancelled()"
     name: Python on ${{ matrix.os }}
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, windows-latest, macos-latest]
+        os: ${{ fromJSON(needs.plan.outputs.reuse == 'true' && '["ubuntu-latest"]' || '["ubuntu-latest","windows-latest","macos-latest"]') }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -76,6 +99,20 @@ jobs:
               assert platform.machine() == "arm64"
               assert available_bytes() > 0
           PY
+      - name: Identify the tested PR merge tree
+        if: runner.os == 'Linux' && github.event_name == 'pull_request'
+        id: tree
+        run: |
+          tree=$(git rev-parse 'HEAD^{tree}')
+          echo "$tree" > "$RUNNER_TEMP/tested-tree.txt"
+          echo "id=$tree" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: steps.tree.outputs.id != ''
+        continue-on-error: true
+        with:
+          name: pr-${{ github.event.number }}-tree-${{ steps.tree.outputs.id }}
+          path: ${{ runner.temp }}/tested-tree.txt
+          overwrite: true
       - name: Keep the tested release packages
         if: runner.os == 'Linux' && github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

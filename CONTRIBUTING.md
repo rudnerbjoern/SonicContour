@@ -75,8 +75,16 @@ changelog and distribution files together. The analysis schema has its own
 version. Keep release notes under `## Unreleased` in [CHANGELOG.md](CHANGELOG.md)
 and describe the effects for users.
 
-The [release workflow](.github/workflows/release.yml) uses the packages tested
-on `main` after Windows, Linux and macOS checks pass. Each GitHub release includes a
+The [checks workflow](.github/workflows/checks.yml) tests pull requests on
+Linux, Windows and macOS. After a merge, it compares the Git tree on `main`
+with the tree tested by the pull request. For an exact match and successful
+checks in this repository, only Linux repeats the verification and builds the
+release packages. A different tree, missing evidence or a manual checks run
+uses all three platforms.
+
+The [release workflow](.github/workflows/release.yml) starts after the checks
+finish. Automatic publication requires a successful push run on `main` for
+the merged release PR and uses only the packages from that run. Each GitHub release includes a
 wheel, a source archive and SHA-256 checksums. The workflow verifies both
 files on TestPyPI before publishing them to PyPI.
 
