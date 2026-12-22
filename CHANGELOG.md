@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Speed up large uncached batches with reusable worker processes and per-file memory checks. Select threads or processes in Python or the CLI. The MP3 benchmark compares automatic scheduling with fixed worker limits and checks ordered results against full analysis JSON.
 - Publish merged releases from `main` so protected TestPyPI and PyPI environments accept the deployment. Regression tests cover release PRs, unrelated pushes and rejected deployment refs.
 
 ## 0.4.0 — 2026-12-18

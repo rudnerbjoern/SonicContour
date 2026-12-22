@@ -74,15 +74,71 @@ reuse. Each worker processes one file without creating another analysis pool.
 A single-file `analyze` call can overlap the native-rate loudness measurement
 with musical feature extraction. Both modes use the same full-resolution audio.
 
-Threads share the scientific libraries and avoid starting a Python interpreter
-per worker. Two concurrent files are the default upper bound. Set `workers=1`
-for sequential operation. A higher requested limit is capped by the file count,
-logical CPUs and estimated free memory. The estimate reserves 512 MiB for the
-host and at least 512 MiB per worker, increasing with the largest decoded file.
-Unknown memory budgets fall back to one worker. This is a scheduling estimate.
-Long recordings can still exhaust memory. The list retains results for all
-inputs, so split very large collections into smaller batches. If the host already
-parallelizes files, pass one worker per batch to avoid competing for CPUs.
+The default `backend="auto"` uses processes when at least eight inputs
+total at least eight minutes according to their headers and no cache directory
+is configured. These thresholds are heuristics for amortizing startup.
+Smaller batches and batches with a cache directory use threads. Choose
+`backend="process"` for a large initial cache fill or `backend="thread"`
+for hosts that already manage their own parallelism.
+
+Processes default to half the available logical CPUs, rounded down with a
+minimum of one. Threads default to at most two workers. An explicit `workers`
+replaces that default, subject to input count, CPU and memory limits.
+`workers=1` always runs in the caller. A pool lives for one batch call.
+Each child sets `OPENBLAS_NUM_THREADS=1` before importing numerical libraries.
+The caller's environment stays unchanged. If a child cannot start or its pipe
+fails, the caller finishes outstanding inputs sequentially after draining
+the other workers. Ordinary file errors stay in their original positions.
+
+The scheduler reserves 512 MiB for the host. Each recording needs an
+estimated 128 MiB plus 24 bytes per decoded sample across channels, with
+a minimum of 512 MiB. Before admitting more files in input order, it checks
+outstanding reservations against current available memory. Windows uses the
+lower of available RAM and commit headroom. Linux also checks the root
+cgroup v2 memory limit when present. Unknown budgets fall back to one file
+at a time. One recording can always run, even if its estimate exceeds the
+budget. Long tracks can still exhaust memory. The list retains all results,
+so split very large collections into smaller batches.
+
+## Compare worker limits on a music library
+
+Run the same command on each host with the same directory contents and locked
+environment. Choose at least as many tracks as the largest worker count.
+
+```sh
+uv run --locked python -m examples.batch_benchmark MUSIC_DIRECTORY --count 16 --workers 1 2 4 --auto --repeat 3 --seed 42
+```
+
+The benchmark samples distinct MP3 paths from a sorted recursive listing.
+Each trial uses the same order and a fresh interpreter. The order of worker
+limits reverses on alternate rounds. Timing covers the uncached batch call,
+including header checks and thread startup. Imports and JSON verification
+are outside the timer. OS file caches remain active.
+
+Numeric worker counts test the threaded backend. `--auto` adds a call with
+the public defaults, including pool startup and shutdown. Process trials
+leave CPU and peak memory fields null because parent counters exclude children.
+Each JSON line reports a trial or a summary. Compare the actual worker
+`limit` with the request, available memory before analysis (`available_mib`)
+and peak resident memory including imports (`peak_mib`, Windows and Linux).
+`cpu_cores` divides process CPU seconds by elapsed seconds. A value of 2
+means two logical CPUs busy on average. Summary speedups use median elapsed
+time relative to the first requested worker count.
+
+The benchmark stops on file errors, unexpected result order or differences
+in full analysis JSON. Reports omit paths and tags. Keep measurements private.
+Repeat with different seeds to check how track lengths affect scaling.
+
+Append `--processes 4 8` to compare experimental process pools with the
+thread runs. The benchmark applies the batch worker limit once per pool,
+then sends one path per task and returns full results to the parent.
+Allow extra memory for each Python interpreter. Round zero includes sizing,
+startup and imports. Later rounds reuse the pool and contribute to
+`warm_median_s`. Timings include result transfer and exclude pool shutdown.
+`task_cpu_cores` covers analysis inside workers only. `sum_worker_peaks_mib`
+adds individual lifetime peaks, which may occur at different times and
+include shared pages. It excludes the parent and cannot be interpreted as
+simultaneous system RAM use. Use `--auto` to measure the production scheduler.
 
 ## Measure a change
 

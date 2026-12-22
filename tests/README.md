@@ -16,6 +16,9 @@ in temporary directories and use a saved JSON example for playback queries.
 | [test_experiment.py](test_experiment.py) | Loudness offsets, rhythmic weights, saturation and control invariants |
 | [test_calibration_metrics.py](test_calibration_metrics.py) | Timing annotations, passage scores and held lighting stages |
 | [test_study.py](test_study.py) | Blind reviews, split validation, frozen parameters and evaluation rules |
+| [test_batch_integration.py](test_batch_integration.py), [test_batch_pool.py](test_batch_pool.py) | Batch backends, CLI, worker isolation and result compatibility |
+| [test_batch_memory.py](test_batch_memory.py), [test_batch_resources.py](test_batch_resources.py), [test_batch_scheduler.py](test_batch_scheduler.py) | Resource limits, admission and failure recovery |
+| [test_batch_benchmark.py](test_batch_benchmark.py) | Repeatable worker comparisons |
 | [test_reuse.py](test_reuse.py) | Prepared analysis, caching and batch processing |
 | [test_playback.py](test_playback.py) | Position queries, previews, deck matching, pauses, seeks and loops |
 | [test_peak.py](test_peak.py) | Sustained peak energy, source times, ties, short recordings and older JSON files |
