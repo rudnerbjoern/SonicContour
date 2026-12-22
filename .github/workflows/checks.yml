@@ -17,7 +17,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, windows-latest]
+        os: [ubuntu-latest, windows-latest, macos-latest]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -59,6 +59,8 @@ jobs:
           uv run --no-project --python "$python_version" --with "$wheel" soniccontour --schema > schema.json
           uv run --no-project --python "$python_version" --with "$wheel" python - <<'PY'
           import json
+          import platform
+          import sys
           from importlib.resources import files
           from pathlib import Path
           from soniccontour import Track
@@ -67,6 +69,12 @@ jobs:
           assert package.joinpath("py.typed").is_file()
           schema = json.loads(package.joinpath("track.schema.json").read_bytes())
           assert schema == Track.model_json_schema() == json.loads(Path("schema.json").read_bytes())
+          if sys.platform == "darwin":
+              from soniccontour._batch_resources import available_bytes
+
+              print(platform.platform(), platform.machine())
+              assert platform.machine() == "arm64"
+              assert available_bytes() > 0
           PY
       - name: Keep the tested release packages
         if: runner.os == 'Linux' && github.ref == 'refs/heads/main' && github.event_name != 'pull_request'

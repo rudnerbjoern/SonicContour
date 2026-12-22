@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-only
 """Resource estimates for concurrent file analysis."""
 
+import ctypes
 import os
 import sys
 from pathlib import Path
@@ -23,10 +24,40 @@ def cpu_limit(count: int, requested: int | None) -> int:
     return max(1, min(count, logical, requested or logical // 2))
 
 
+def _mach_api() -> tuple[ctypes.CDLL, int]:
+    """Load the macOS system library and the current task's Mach port."""
+    lib = ctypes.CDLL("/usr/lib/libSystem.B.dylib")
+    return lib, ctypes.c_uint.in_dll(lib, "mach_task_self_").value
+
+
+def _macos_available() -> int:
+    """Estimate reclaimable physical memory without counting swap."""
+    try:
+        lib, task = _mach_api()
+        # mach/host_info.h defines HOST_VM_INFO64 = 4 and HOST_INFO_MAX
+        # as 1024 integer slots. The count is in slots, not bytes.
+        stats = (ctypes.c_uint * 1024)()
+        count = ctypes.c_uint(len(stats))
+        host = lib.mach_host_self()
+        if not host:
+            return 0
+        try:
+            if lib.host_statistics64(host, 4, stats, ctypes.byref(count)) or count.value < 3:
+                return 0
+            # vm_statistics64 starts with free, active and inactive pages.
+            # Free already includes speculative pages. Use the host page size.
+            return (stats[0] + stats[2]) * max(0, lib.getpagesize())
+        finally:
+            lib.mach_port_deallocate(task, host)
+    except (AttributeError, OSError, ValueError):
+        return 0
+
+
 def available_bytes() -> int:
     """Report available RAM constrained by commit or container headroom, zero if unknown."""
+    if sys.platform == "darwin":
+        return _macos_available()
     if sys.platform == "win32":
-        import ctypes
 
         class MemoryStatus(ctypes.Structure):
             _fields_ = [

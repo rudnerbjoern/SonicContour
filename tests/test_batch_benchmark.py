@@ -4,13 +4,34 @@
 import json
 import sys
 from pathlib import Path
+from types import SimpleNamespace
 from unittest.mock import patch
 
 import numpy as np
 import pytest
 import soundfile as sf
 
+from examples import benchmark
 from examples.batch_benchmark import main, measure, process_file, verify
+
+
+@pytest.mark.parametrize("platform,unit", [("darwin", 1024**2), ("linux", 1024)])
+def test_peak_memory_units(platform: str, unit: int) -> None:
+    resource = SimpleNamespace(
+        RUSAGE_SELF=0, getrusage=lambda _: SimpleNamespace(ru_maxrss=32 * unit)
+    )
+    with (
+        patch.object(benchmark, "sys", platform=platform),
+        patch.dict(sys.modules, resource=resource),
+    ):
+        assert benchmark.peak_mib() == 32
+
+
+def test_listening_benchmark(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    path = tmp_path / "tone.wav"
+    sf.write(path, np.zeros(44100), 44100)
+    benchmark.measure(path, tmp_path, 0, 1)
+    assert json.loads(capsys.readouterr().out)["listening_reanalysis_ms"] >= 0
 
 
 def test_worker_results(tmp_path: Path) -> None:

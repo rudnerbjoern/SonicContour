@@ -2,7 +2,7 @@
 
 ## Development environment
 
-Use [uv](https://docs.astral.sh/uv/) and a current Node.js runtime for Pyright. From the repository root on Windows or Linux run `uv sync --locked`. The workspace uses the local `.venv` environment. In VS Code select that interpreter and the recommended Python, Pylance and Ruff extensions. The project configures formatting and import organization for Python only.
+Use [uv](https://docs.astral.sh/uv/) and a current Node.js runtime for Pyright. From the repository root on Windows, Linux or macOS run `uv sync --locked`. The workspace uses the local `.venv` environment. In VS Code select that interpreter and the recommended Python, Pylance and Ruff extensions. The project configures formatting and import organization for Python only.
 
 To enable the local checks before committing, run `uv run pre-commit install` in your own clone. The hooks check files without staging or silently fixing them. Run `uv run ruff format .` to apply formatting intentionally.
 
@@ -14,11 +14,12 @@ uv run ruff check .
 uv run ruff format --check .
 uv run --locked pyright --pythonplatform Windows
 uv run --locked pyright --pythonplatform Linux
+uv run --locked pyright --pythonplatform Darwin
 uv run pytest --cov=soniccontour --cov-report=term-missing --cov-fail-under=90
 uv build
 ```
 
-Use the same commands on Windows and Linux. Coverage includes every Python module in `src/soniccontour`, including modules that never run. VS Code also measures branches when you select **Run Tests with Coverage**. Compare line coverage with CI using the pytest command above. Keep production code clean under strict Pyright. The local stubs in `typings/` describe the untyped APIs used by the analyzer.
+Use the same commands on Windows, Linux and macOS. Coverage includes every Python module in `src/soniccontour`, including modules that never run. VS Code also measures branches when you select **Run Tests with Coverage**. Compare line coverage with CI using the pytest command above. Keep production code clean under strict Pyright. The local stubs in `typings/` describe the untyped APIs used by the analyzer.
 
 Run `uv run --locked pytest tests .github/scripts` in a checkout to include the
 release simulations. They use mocked GitHub responses and make no network requests.
@@ -75,7 +76,7 @@ version. Keep release notes under `## Unreleased` in [CHANGELOG.md](CHANGELOG.md
 and describe the effects for users.
 
 The [release workflow](.github/workflows/release.yml) uses the packages tested
-on `main` after Windows and Linux checks pass. Each GitHub release includes a
+on `main` after Windows, Linux and macOS checks pass. Each GitHub release includes a
 wheel, a source archive and SHA-256 checksums. The workflow verifies both
 files on TestPyPI before publishing them to PyPI.
 

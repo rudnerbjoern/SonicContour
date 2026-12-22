@@ -14,6 +14,7 @@ keywords = ["audio", "music-information-retrieval", "energy", "bpm", "key-detect
 classifiers = [
     "Programming Language :: Python :: 3 :: Only",
     "Operating System :: Microsoft :: Windows",
+    "Operating System :: MacOS :: MacOS X",
     "Operating System :: POSIX :: Linux",
     "Topic :: Multimedia :: Sound/Audio :: Analysis",
     "Typing :: Typed",
