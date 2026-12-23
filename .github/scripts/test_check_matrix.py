@@ -47,7 +47,6 @@ def responses() -> list[str]:
     names = [
         "Python on ubuntu-latest",
         "Python on windows-latest",
-        "Python on macos-latest",
         "PR checks",
     ]
     jobs = [{"name": name, "conclusion": "success"} for name in names]
@@ -60,7 +59,7 @@ def responses() -> list[str]:
     ]
 
 
-def test_identical_merge_tree_reuses_platforms(api: Mock) -> None:
+def test_identical_merge_tree_reuses_windows(api: Mock) -> None:
     api.side_effect = responses()
     check_matrix.main()
     assert Path("outputs").read_text() == "reuse=true\n"
@@ -83,7 +82,8 @@ def test_identical_merge_tree_reuses_platforms(api: Mock) -> None:
         (1, "completed", "in_progress"),
         (1, "pull_request", "push"),
         (1, REPO, "fork/project"),
-        (2, "macos-latest", "other"),
+        (2, "windows-latest", "other"),
+        (2, "ubuntu-latest", "other"),
         (2, "success", "cancelled"),
         (2, "PR checks", "other"),
         (3, TREE, HEAD),
@@ -123,13 +123,15 @@ def test_draft_review_release_and_merge_platforms() -> None:
     verify = jobs["verify"]
     assert verify["needs"] == "plan" and verify["if"] == "!cancelled()"
     matrix = " ".join(verify["strategy"]["matrix"]["os"].split())
-    assert """needs.plan.outputs.reuse == 'true' && '["ubuntu-latest"]'""" in matrix
-    assert (
-        "github.event_name == 'pull_request' && github.event.pull_request.draft == true" in matrix
+    option = flow["on"]["workflow_dispatch"]["inputs"]["include_macos"]
+    assert option["type"] == "boolean" and option["default"] == "false"
+    assert matrix == (
+        """${{ fromJSON( needs.plan.outputs.reuse == 'true' && '["ubuntu-latest"]' || """
+        """github.event_name == 'workflow_dispatch' && inputs.include_macos && """
+        """'["ubuntu-latest","windows-latest","macos-latest"]' || """
+        """'["ubuntu-latest","windows-latest"]') }}"""
     )
     draft = """!startsWith(github.head_ref, 'release/')"""
-    assert draft + """ && '["ubuntu-latest","windows-latest"]'""" in matrix
-    assert """|| '["ubuntu-latest","windows-latest","macos-latest"]'""" in matrix
     gate = jobs["pr-checks"]["name"]
     assert "github.event.pull_request.draft == true" in gate
     assert draft + " && 'Draft checks' || 'PR checks'" in gate

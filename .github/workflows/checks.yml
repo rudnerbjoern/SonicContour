@@ -6,6 +6,11 @@ on:
   pull_request:
     types: [opened, synchronize, reopened, ready_for_review, converted_to_draft]
   workflow_dispatch:
+    inputs:
+      include_macos:
+        description: Also run native macOS checks on Apple silicon
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -44,9 +49,9 @@ jobs:
         os: >-
           ${{ fromJSON(
             needs.plan.outputs.reuse == 'true' && '["ubuntu-latest"]' ||
-            github.event_name == 'pull_request' && github.event.pull_request.draft == true &&
-            !startsWith(github.head_ref, 'release/') && '["ubuntu-latest","windows-latest"]' ||
-            '["ubuntu-latest","windows-latest","macos-latest"]') }}
+            github.event_name == 'workflow_dispatch' && inputs.include_macos &&
+            '["ubuntu-latest","windows-latest","macos-latest"]' ||
+            '["ubuntu-latest","windows-latest"]') }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -131,7 +136,7 @@ jobs:
           overwrite: true
 
   pr-checks:
-    # A two-platform draft result must never satisfy the required merge check.
+    # Keep draft feedback separate from the required merge check.
     name: >-
       ${{ github.event.pull_request.draft == true &&
           !startsWith(github.head_ref, 'release/') && 'Draft checks' || 'PR checks' }}

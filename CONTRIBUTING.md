@@ -76,23 +76,20 @@ version. Keep release notes under `## Unreleased` in [CHANGELOG.md](CHANGELOG.md
 and describe the effects for users.
 
 The [checks workflow](.github/workflows/checks.yml) runs Linux and Windows
-checks for draft pull requests. Marking a PR ready for review triggers a new
-run on Linux, Windows and macOS, even if the commit has not changed.
-Branches under `release/` always run all three platforms. Only full PR runs
-report the required `PR checks` result. Drafts report `Draft checks` instead.
+checks for all pull requests. Drafts report `Draft checks`. Marking a PR
+ready for review triggers a new run that reports the required `PR checks`
+result. Release branches report `PR checks` even while in draft.
 
-If GitHub reports that a hosted macOS runner never acquired the job, the
-[retry workflow](.github/workflows/retry-macos.yml) can request up to two
-more attempts for that job and its dependents. It requires successful Linux
-and Windows checks and the current commit of a same-repository PR or a push
-to `main`. Test failures and manual cancellations without that runner error
-require manual review.
+To check Apple silicon, select **Actions → Check SonicContour → Run workflow**
+and enable **Also run native macOS checks on Apple silicon**. Only this
+manual run waits for a macOS runner. Automatic checks and releases require
+Linux and Windows.
 
 After a merge, the checks workflow compares the Git tree on `main`
 with the tree tested by the pull request. For an exact match and successful
 checks in this repository, only Linux repeats the verification and builds the
-release packages. A different tree, missing evidence or a manual checks run
-uses all three platforms.
+release packages. A different tree or missing evidence runs both Linux
+and Windows.
 
 The [release workflow](.github/workflows/release.yml) starts after the checks
 finish. Automatic publication requires a successful push run on `main` for
