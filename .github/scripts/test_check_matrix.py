@@ -107,17 +107,32 @@ def test_missing_or_unavailable_metadata(api: Mock, response: str | Exception) -
     assert not Path("outputs").exists()
 
 
-def test_only_main_push_can_reduce_matrix() -> None:
+def test_draft_review_release_and_merge_platforms() -> None:
     path = Path(__file__).resolve().parents[1] / "workflows" / "checks.yml"
     flow = yaml.load(path.read_text(encoding="utf-8"), Loader=yaml.BaseLoader)
     assert flow["on"]["push"]["branches"] == ["main"]
+    assert set(flow["on"]["pull_request"]["types"]) == {
+        "opened",
+        "synchronize",
+        "reopened",
+        "ready_for_review",
+        "converted_to_draft",
+    }
     jobs = flow["jobs"]
     assert jobs["plan"]["if"] == "github.event_name == 'push'"
     verify = jobs["verify"]
     assert verify["needs"] == "plan" and verify["if"] == "!cancelled()"
-    matrix = verify["strategy"]["matrix"]["os"]
+    matrix = " ".join(verify["strategy"]["matrix"]["os"].split())
     assert """needs.plan.outputs.reuse == 'true' && '["ubuntu-latest"]'""" in matrix
+    assert (
+        "github.event_name == 'pull_request' && github.event.pull_request.draft == true" in matrix
+    )
+    draft = """!startsWith(github.head_ref, 'release/')"""
+    assert draft + """ && '["ubuntu-latest","windows-latest"]'""" in matrix
     assert """|| '["ubuntu-latest","windows-latest","macos-latest"]'""" in matrix
+    gate = jobs["pr-checks"]["name"]
+    assert "github.event.pull_request.draft == true" in gate
+    assert draft + " && 'Draft checks' || 'PR checks'" in gate
     assert jobs["pr-checks"]["needs"] == "verify"
     assert (
         verify["steps"][-2]["with"]["name"]

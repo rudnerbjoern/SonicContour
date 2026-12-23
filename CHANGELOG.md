@@ -3,7 +3,7 @@
 ## Unreleased
 
 - Analyze decoded mono or stereo float32 audio with `PCMSource`, `analyze_pcm()`, `prepare_pcm()` and `analyze_pcm_batch()`. Process batches can reuse caller-owned shared memory. Tests compare complete file and PCM results and check memory ownership and CPU fallback.
-- Reuse successful Windows and macOS checks after a merge when the tested files are identical. Releases now wait for GitHub's completion event and use the Linux packages from the matching run on `main`.
+- Run Linux and Windows checks on drafts and add macOS for review and release PRs. Retry unassigned macOS jobs up to twice. Reuse successful Windows and macOS checks after a merge when the tested files are identical. Releases wait for GitHub's completion event and use the Linux packages from the matching run on `main`.
 
 ## 0.5.0 — 2026-12-22
 

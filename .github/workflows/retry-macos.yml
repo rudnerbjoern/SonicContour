@@ -1,0 +1,41 @@
+name: Retry unassigned macOS checks
+
+on:
+  workflow_run:
+    workflows: [Check SonicContour]
+    types: [completed]
+
+permissions: {}
+
+jobs:
+  retry:
+    if: >-
+      github.event.workflow_run.path == '.github/workflows/checks.yml' &&
+      github.event.workflow_run.head_repository.full_name == github.repository &&
+      github.event.workflow_run.run_attempt <= 2 &&
+      ((github.event.workflow_run.event == 'pull_request' &&
+        github.event.workflow_run.conclusion == 'failure') ||
+       (github.event.workflow_run.event == 'push' &&
+        github.event.workflow_run.head_branch == 'main' &&
+        contains(fromJSON('["failure","cancelled"]'), github.event.workflow_run.conclusion)))
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    permissions:
+      actions: write
+      checks: read
+      contents: read
+      pull-requests: read
+    steps:
+      # Use only the default branch's trusted script. Never load PR files or artifacts.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+          sparse-checkout: .github/scripts
+      - name: Check the runner failure and retry only the macOS job
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          CHECKS_RUN_ID: ${{ github.event.workflow_run.id }}
+          CHECKS_ATTEMPT: ${{ github.event.workflow_run.run_attempt }}
+        run: python3 -I .github/scripts/retry_macos.py
