@@ -3,6 +3,26 @@
 Use a saved `Track` for playback. Prepare a recording once when adjusting detection
 settings, or enable a disk cache for repeated runs with the same options.
 
+## Decoded inputs
+
+Use the [PCM API](python-api.md#analyze-decoded-pcm) when a host already
+decodes the recording. Sequential and threaded calls borrow read-only views,
+including strided arrays. For repeated settings use `prepare_pcm` once.
+Batch planning retains all supplied inputs, including those from generators.
+Decode in bounded groups when importing a large library. The scheduler limits
+additional concurrent work and cannot reclaim memory held by the caller.
+
+Process analysis copies ordinary PCM once per admitted task into shared memory.
+The copy costs `4 * frames * channels` bytes. Passing the matching
+`shared_memory` handle avoids that copy. The input pipe carries a descriptor,
+metadata and options. CUDA reads original samples in the parent and transfers
+only derived features and replies between processes. Device uploads and
+analysis workspaces still consume memory. The file batch CPU limits, dynamic
+memory checks, automatic backend threshold and device policy also apply to PCM.
+On Linux ensure sufficient space in `/dev/shm` before decoding into your own
+blocks. SonicContour reserves tmpfs space only for blocks it creates. Failed allocation or worker
+loss causes sequential retry of unfinished tasks.
+
 ## NVIDIA CUDA
 
 CPU analysis is available in the base package, including on Apple silicon.

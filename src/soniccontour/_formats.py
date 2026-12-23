@@ -37,8 +37,8 @@ _READERS: dict[AudioFormat, type[FileType]] = {
 class StreamInfo:
     """Source encoding and descriptive fields captured before decoding."""
 
-    format: AudioFormat
-    codec: str
+    format: AudioFormat | None
+    codec: str | None
     bit_depth: int | None
     bitrate_kbps: float | None
     title: str | None

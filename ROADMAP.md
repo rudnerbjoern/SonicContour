@@ -1,24 +1,34 @@
 # Roadmap
 
-## 0.6.0 — Tempo, key and energy accuracy
+## 0.6.0 — Decoded PCM input
+
+Analyze [decoded PCM](docs/python-api.md#analyze-decoded-pcm) directly in Python.
+Prepare a recording once to try different settings, or analyze batches using
+threads or processes with shared memory.
+
+## Open ideas
+
+These ideas have no planned release or timeline.
+
+### Tempo, key and energy accuracy
 
 - Identify where tempo estimates miss short changes or report half or double the beat rate.
 - Assess how reliably quality scores flag ambiguous tempo and key estimates.
 - Use [blind listening feedback](docs/calibration.md) to refine energy rankings
   and peak selection across genres and mastering levels.
 
-## 0.7.0 — Faster analysis
+### Faster analysis
 
 Target a median [uncached analysis time](docs/performance.md#measure-a-change)
 below 500 ms for a four-minute stereo MP3 while preserving transition timing
 and keeping memory use in check.
 
-## 1.0.0 — Stable interfaces
+### Stable interfaces
 
 Define compatibility guarantees for the Python API, CLI and JSON format across
 releases and how incompatible changes will be introduced.
 
-## Under consideration
+### Audio formats, tags and lighting
 
 - Evaluate support for AAC and ALAC, including M4A containers.
 - Offer an opt-in preview and update of MP3 tags for BPM, key and energy.

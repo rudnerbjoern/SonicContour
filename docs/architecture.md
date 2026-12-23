@@ -10,8 +10,10 @@ uses of that same analysis.
 ```mermaid
 flowchart TD
     source["MP3, WAV, FLAC, AIFF or Ogg Vorbis"] --> decode["Identify and decode audio"]
-    decode --> info["Measurements and metadata"]
-    decode --> mono["12 kHz mono signal"]
+    pcm["PCMSource from a host decoder"] --> native["Read-only native channels"]
+    decode --> native
+    native --> info["Measurements and metadata"]
+    native --> mono["12 kHz mono signal"]
     mono --> rhythm["Rhythm features"]
     mono --> tonal["Tonal features"]
 
@@ -45,6 +47,7 @@ All package modules live in [src/soniccontour](../src/soniccontour/).
 | Module | Responsibility |
 | --- | --- |
 | `__init__.py` | Export public analysis, playback and lighting APIs |
+| `pcm.py`, `_pcm_memory.py` | Validate decoded input, describe shared buffers and scope mappings to process jobs |
 | `analyzer.py` | Prepare one recording and apply settings to its features |
 | `batch.py`, `_batch_resources.py` | Select threads or processes, estimate file costs and schedule ordered results within CPU and memory budgets |
 | `_batch_pool.py`, `_batch_worker.py` | Reuse child interpreters and exchange analysis requests and results over private pipes |
@@ -85,6 +88,15 @@ The [djay example](integrations/djay-osc.md) keeps transport state separately fo
 
 ## Data ownership
 
-The analyzer opens the original recording for reading. By default it writes no files. The [optional cache](performance.md) stores validated results separately from user exports. A JSON result can identify the file, artist and title. Keep personal analyses and listening notes separate from test fixtures. Use [the synthetic demo](../examples/generate_demo.py) to reproduce behavior in bug reports.
+Both entry points feed the same snapshot builder with native channels,
+RMS and source metadata. Only the file adapter decodes and reads tags.
+PCM bypasses path inspection and caching. For process jobs each pool thread
+holds its shared block through the worker reply and releases owned blocks
+on exit, including exceptions. Workers only attach and close. POSIX workers
+open read-only mappings without enrolling in a separate resource tracker.
+Windows uses named shared memory until the last handle closes. The parent
+retains the input for GPU requests and sequential recovery.
+
+For file input the analyzer opens the original recording for reading. By default it writes no files. The [optional cache](performance.md) stores validated results separately from user exports. A JSON result can identify the file, artist and title. Keep personal analyses and listening notes separate from test fixtures. Use [the synthetic demo](../examples/generate_demo.py) to reproduce behavior in bug reports.
 
 See [Analysis methods](algorithms.md), [Python API](python-api.md), [CLI](cli.md) and [JSON reference](json.md).

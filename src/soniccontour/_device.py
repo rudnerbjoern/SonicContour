@@ -165,7 +165,14 @@ def accelerator(
     try:
 
         def execute(data: "AudioArray | FeatureArray", rate: int, rms: float) -> Output:
-            return worker.pool.submit(worker.compute, data, rate, rms, device == "auto").result()
+            future = worker.pool.submit(worker.compute, data, rate, rms, device == "auto")
+            try:
+                return future.result()
+            except BaseException:
+                # A caller may close borrowed PCM as soon as the call unwinds.
+                if not future.cancel():
+                    future.exception()
+                raise
 
         yield execute if ready.result() else None
     finally:

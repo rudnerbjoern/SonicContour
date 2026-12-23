@@ -15,6 +15,7 @@ from pydantic import TypeAdapter
 
 from ._device import Compute, DeviceError
 from .models import Model, Settings, Track
+from .pcm import PCMSource, Reference, label
 
 if TYPE_CHECKING:
     from .batch import BatchResult
@@ -28,6 +29,7 @@ class Request(Model):
     """One line of JSON on the private input pipe."""
 
     path: Path
+    pcm: Reference | None = None
     settings: Settings
     cache_dir: Path | None
     accelerated: bool = False
@@ -52,13 +54,15 @@ class ProcessPool(AbstractContextManager["ProcessPool"]):
 
     def submit(
         self,
-        path: Path,
+        path: Path | PCMSource,
         settings: Settings,
         cache_dir: Path | None,
         *,
         compute: Compute | None = None,
         fallback: bool = False,
     ) -> Future["BatchResult"]:
+        if isinstance(path, PCMSource):
+            return self._threads.submit(self._run_pcm, path, settings, compute, fallback)
         task = Request(
             path=path,
             settings=settings,
@@ -68,7 +72,31 @@ class ProcessPool(AbstractContextManager["ProcessPool"]):
         )
         return self._threads.submit(self._run, task, compute)
 
-    def _run(self, task: Request, compute: Compute | None) -> "BatchResult":
+    def _run_pcm(
+        self, source: PCMSource, settings: Settings, compute: Compute | None, fallback: bool
+    ) -> "BatchResult":
+        from ._pcm_memory import publish
+        from .batch import BatchResult
+
+        try:
+            with publish(source) as ref:
+                task = Request(
+                    path=label(source),
+                    pcm=ref,
+                    settings=settings,
+                    cache_dir=None,
+                    accelerated=compute is not None,
+                    fallback=fallback,
+                )
+                return self._run(task, compute, source)
+        except ValueError as error:
+            return BatchResult(label(source), None, str(error))
+        except (OSError, MemoryError, OverflowError) as error:
+            raise WorkerError("Shared memory unavailable.") from error
+
+    def _run(
+        self, task: Request, compute: Compute | None, source: PCMSource | None = None
+    ) -> "BatchResult":
         from .batch import BatchResult
 
         try:
@@ -93,7 +121,7 @@ class ProcessPool(AbstractContextManager["ProcessPool"]):
             while line.startswith(b"@") and compute is not None:
                 from ._device_pipe import respond
 
-                respond(line[1:], child.stdout, child.stdin, compute)
+                respond(line[1:], child.stdout, child.stdin, compute, source)
                 line = child.stdout.readline()
             result = reply.validate_json(line)
         except (OSError, ValueError, DeviceError, MemoryError) as error:

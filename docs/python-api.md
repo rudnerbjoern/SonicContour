@@ -28,6 +28,87 @@ with Path("analysis.json").open("x", encoding="utf-8") as output:
 
 The analysis reads a local [audio file](../README.md#supported-audio), leaves it unchanged and returns an immutable result. Invalid settings, invalid paths and unreadable audio can raise `ValueError`. Saving JSON is a separate operation. Opening a file in exclusive creation mode (`"x"`) protects existing output and raises `FileExistsError` on a name collision.
 
+## Analyze decoded PCM
+
+The Python PCM API accepts audio from any decoder. It never opens the name,
+reads tags or uses the file cache. Use the original channel layout and sample
+rate to preserve loudness and level measurements.
+
+```python
+import soundfile as sf
+from soniccontour import PCMSource, Settings, analyze_pcm, prepare_pcm
+
+samples, rate = sf.read("song.flac", dtype="float32", always_2d=True)
+source = PCMSource(samples, rate, name="song.flac", format="FLAC", codec="FLAC")
+options = Settings(interval_s=0.5)
+track = analyze_pcm(source, options, device="cpu")
+print(track.summary())
+
+# For multiple settings, prepare once instead of repeating analyze_pcm.
+prepared = prepare_pcm(source, options)
+print(prepared.analyze().energy.global_level)
+print(prepared.analyze(Settings(min_change=1.5)).energy.changes)
+```
+
+- `PCMSource(samples, sample_rate_hz, name="pcm", title=None, artist=None, format=None, codec=None, bit_depth=None, bitrate_kbps=None, shared_memory=None)`
+  borrows a native-endian NumPy float32 array shaped `(frames, channels)`.
+  Use at least one frame, one or two channels and an integer rate from 8000
+  through 768000 Hz. Convert a mono vector with `mono[:, None]`. Full scale is
+  1. Peaks above 1 are valid. Masked arrays, nonfinite values and magnitudes
+  above 1e12 are rejected to protect spectral power calculations.
+- Supply a nonempty display name. The optional format is one of `MP3`, `WAV`,
+  `AIFF`, `FLAC` or `OGG`. For external formats use e.g. `name="song.m4a",
+  codec="AAC"` and leave format unset. Bit depth and bitrate describe the
+  original encoding in positive integer bits and positive kbit/s. Supply the
+  same tags and encoding details as file analysis for identical file metadata.
+- `analyze_pcm(source, settings=None, *, device="auto") -> Track` and
+  `prepare_pcm(source, settings=None, *, device="auto") -> PreparedTrack`
+  validate at call time and raise `ValueError` on invalid input. Neither
+  result retains PCM. A snapshot can outlive the source memory.
+- `analyze_pcm_batch(sources, *, settings=None, workers=None, backend="auto", device="auto") -> list[BatchResult]`
+  returns one row per input in order, including duplicates. Match by position.
+  Each row has `path=Path(source.name)` as a label and either `track` or
+  `error`. Invalid execution options and unavailable required CUDA raise
+  `ValueError` for the whole call. Use `workers=1` for sequential analysis or
+  select `backend="thread"` or `"process"` with a higher ceiling.
+
+### Decode directly into shared memory
+
+```python
+from contextlib import ExitStack
+from multiprocessing.shared_memory import SharedMemory
+from pathlib import Path
+
+import numpy as np
+import soundfile as sf
+from soniccontour import PCMSource, analyze_pcm_batch
+
+with ExitStack() as stack:
+    sources = []
+    for path in (Path("first.wav"), Path("second.flac")):
+        with sf.SoundFile(path) as audio:
+            shape = (len(audio), audio.channels)
+            block = SharedMemory(create=True, size=len(audio) * audio.channels * 4)
+            stack.callback(block.close)
+            stack.callback(block.unlink)
+            target = np.ndarray(shape, dtype=np.float32, buffer=block.buf)
+            samples = audio.read(out=target)
+            sources.append(
+                PCMSource(samples, audio.samplerate, name=path.name, shared_memory=block)
+            )
+    results = analyze_pcm_batch(sources, workers=2, backend="process")
+    del sources, samples, target
+
+for row in results:
+    print(row.path, row.track.summary() if row.track else row.error)
+```
+
+Keep all buffers open, named and unchanged until the call returns or raises.
+A shared array must be C-contiguous within the supplied open mapping.
+Slices starting at a byte offset are supported. Only the owner closes and
+unlinks caller blocks. Never use an array after its mapping closes.
+See [memory and device behavior](performance.md#decoded-inputs).
+
 ## Build a music library
 
 ```python
