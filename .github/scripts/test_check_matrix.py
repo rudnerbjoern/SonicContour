@@ -47,7 +47,6 @@ def responses() -> list[str]:
     names = [
         "Python on ubuntu-latest",
         "Python on windows-latest",
-        "Python on macos-latest",
         "PR checks",
     ]
     jobs = [{"name": name, "conclusion": "success"} for name in names]
@@ -60,7 +59,7 @@ def responses() -> list[str]:
     ]
 
 
-def test_identical_merge_tree_reuses_platforms(api: Mock) -> None:
+def test_identical_merge_tree_reuses_windows(api: Mock) -> None:
     api.side_effect = responses()
     check_matrix.main()
     assert Path("outputs").read_text() == "reuse=true\n"
@@ -83,7 +82,8 @@ def test_identical_merge_tree_reuses_platforms(api: Mock) -> None:
         (1, "completed", "in_progress"),
         (1, "pull_request", "push"),
         (1, REPO, "fork/project"),
-        (2, "macos-latest", "other"),
+        (2, "windows-latest", "other"),
+        (2, "ubuntu-latest", "other"),
         (2, "success", "cancelled"),
         (2, "PR checks", "other"),
         (3, TREE, HEAD),
@@ -107,17 +107,34 @@ def test_missing_or_unavailable_metadata(api: Mock, response: str | Exception) -
     assert not Path("outputs").exists()
 
 
-def test_only_main_push_can_reduce_matrix() -> None:
+def test_draft_review_release_and_merge_platforms() -> None:
     path = Path(__file__).resolve().parents[1] / "workflows" / "checks.yml"
     flow = yaml.load(path.read_text(encoding="utf-8"), Loader=yaml.BaseLoader)
     assert flow["on"]["push"]["branches"] == ["main"]
+    assert set(flow["on"]["pull_request"]["types"]) == {
+        "opened",
+        "synchronize",
+        "reopened",
+        "ready_for_review",
+        "converted_to_draft",
+    }
     jobs = flow["jobs"]
     assert jobs["plan"]["if"] == "github.event_name == 'push'"
     verify = jobs["verify"]
     assert verify["needs"] == "plan" and verify["if"] == "!cancelled()"
-    matrix = verify["strategy"]["matrix"]["os"]
-    assert """needs.plan.outputs.reuse == 'true' && '["ubuntu-latest"]'""" in matrix
-    assert """|| '["ubuntu-latest","windows-latest","macos-latest"]'""" in matrix
+    matrix = " ".join(verify["strategy"]["matrix"]["os"].split())
+    option = flow["on"]["workflow_dispatch"]["inputs"]["include_macos"]
+    assert option["type"] == "boolean" and option["default"] == "false"
+    assert matrix == (
+        """${{ fromJSON( needs.plan.outputs.reuse == 'true' && '["ubuntu-latest"]' || """
+        """github.event_name == 'workflow_dispatch' && inputs.include_macos && """
+        """'["ubuntu-latest","windows-latest","macos-latest"]' || """
+        """'["ubuntu-latest","windows-latest"]') }}"""
+    )
+    draft = """!startsWith(github.head_ref, 'release/')"""
+    gate = jobs["pr-checks"]["name"]
+    assert "github.event.pull_request.draft == true" in gate
+    assert draft + " && 'Draft checks' || 'PR checks'" in gate
     assert jobs["pr-checks"]["needs"] == "verify"
     assert (
         verify["steps"][-2]["with"]["name"]

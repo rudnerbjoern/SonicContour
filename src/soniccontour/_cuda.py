@@ -103,7 +103,7 @@ class Cuda:
     def _run(
         self, data: AudioArray | FeatureArray, rate: int, rms: float, loudness_only: bool
     ) -> Output:
-        samples = cp.asarray(data)
+        samples = cp.asarray(data, blocking=True)
         if not rate:
             width = data.shape[1]
             freq = cp.fft.rfft(samples, n=2 * width)

@@ -4,10 +4,11 @@
 from typing import TYPE_CHECKING
 
 from ._device import shutdown, warmup
-from .analyzer import PreparedTrack, analyze, prepare
-from .batch import BatchResult, analyze_batch
+from .analyzer import PreparedTrack, analyze, analyze_pcm, prepare, prepare_pcm
+from .batch import BatchResult, analyze_batch, analyze_pcm_batch
 from .lighting import lighting
 from .models import Change, EnergyTrend, Settings, State, TempoPoint, TempoRamp, Track, TrackSummary
+from .pcm import PCMSource
 
 if TYPE_CHECKING:
     from .lighting import LightingChange, LightingState, LightingTrack, LightingTrend
@@ -23,6 +24,10 @@ def __getattr__(name: str) -> object:
 
 
 __all__ = [
+    "PCMSource",
+    "analyze_pcm",
+    "prepare_pcm",
+    "analyze_pcm_batch",
     "warmup",
     "shutdown",
     "BatchResult",

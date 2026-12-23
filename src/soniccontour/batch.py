@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-only
 """Ordered offline analysis with bounded file-level concurrency."""
 
-from collections.abc import Callable, Iterable
+from collections.abc import Callable, Iterable, Sequence
 from concurrent.futures import FIRST_COMPLETED, Future, ThreadPoolExecutor, wait
 from contextlib import ExitStack
 from dataclasses import dataclass
@@ -11,10 +11,13 @@ from typing import Literal
 
 from ._batch_pool import ProcessPool, WorkerError
 from ._batch_resources import available_bytes as _available_bytes
-from ._batch_resources import cpu_limit, fits, inspect_file
+from ._batch_resources import cpu_limit, fits, inspect_file, working_bytes
 from ._device import Compute, Device, accelerator
-from .analyzer import analyze_file
+from .analyzer import analyze_file, pcm_snapshot
 from .models import Settings, Track
+from .pcm import PCMSource, label, metadata_for, require_pcm, sample_view
+
+type _Input = Path | PCMSource
 
 type BatchBackend = Literal["auto", "thread", "process"]
 
@@ -44,8 +47,19 @@ def _use_processes(
     )
 
 
+def _cost(source: _Input) -> tuple[int, float]:
+    if isinstance(source, Path):
+        return inspect_file(source)
+    try:
+        data = sample_view(source)
+        rate = metadata_for(source).sample_rate_hz
+    except ValueError:
+        return working_bytes(0, 0), 0.0
+    return working_bytes(len(data), data.shape[1]), len(data) / rate
+
+
 def _plan(
-    paths: list[Path], requested: int | None, backend: BatchBackend, cache_dir: Path | None
+    paths: Sequence[_Input], requested: int | None, backend: BatchBackend, cache_dir: Path | None
 ) -> _Plan:
     if backend not in ("auto", "thread", "process"):
         raise ValueError("backend must be auto, thread or process.")
@@ -55,7 +69,7 @@ def _plan(
     available = _available_bytes()
     if not available:
         return _Plan(1, False, [])
-    files = [inspect_file(path) for path in paths]
+    files = [_cost(path) for path in paths]
     sizes = [size for size, _ in files]
     processes = _use_processes(backend, len(paths), sum(d for _, d in files), cache_dir)
     if not processes and requested is None:
@@ -74,7 +88,7 @@ def _capacity(sizes: list[int], limit: int, available: int) -> int:
 
 
 def _dispatch(
-    paths: list[Path], plan: _Plan, submit: Callable[[Path], Future[BatchResult]]
+    paths: Sequence[_Input], plan: _Plan, submit: Callable[[_Input], Future[BatchResult]]
 ) -> list[BatchResult | None]:
     """Drain running work on infrastructure failure. Leave unfinished slots for retry."""
     results: list[BatchResult | None] = [None] * len(paths)
@@ -196,6 +210,17 @@ class BatchSession(ExitStack):
         device: Device,
     ) -> list[BatchResult]:
         sources = [Path(p) for p in paths]
+        return self.run_sources(sources, options, workers, directory, backend, device)
+
+    def run_sources(
+        self,
+        sources: Sequence[_Input],
+        options: Settings,
+        workers: int | None,
+        directory: Path | None,
+        backend: BatchBackend,
+        device: Device,
+    ) -> list[BatchResult]:
         plan = _plan(sources, workers, backend, directory)
         automatic = plan.processes and plan.limit > 1 and directory is None and len(sources) >= 8
         with accelerator(
@@ -210,22 +235,30 @@ class BatchSession(ExitStack):
 
     def _run_batch(
         self,
-        sources: list[Path],
+        sources: Sequence[_Input],
         plan: _Plan,
         options: Settings,
         directory: Path | None,
         compute: Compute | None,
         fallback: bool,
     ) -> list[BatchResult]:
-        def process(path: Path) -> BatchResult:
+        def process(source: _Input) -> BatchResult:
+            path = source if isinstance(source, Path) else label(source)
             try:
-                return BatchResult(
-                    path,
-                    analyze_file(
-                        path, options, directory, parallel=False, compute=compute, fallback=fallback
-                    ),
-                    None,
-                )
+                if isinstance(source, PCMSource):
+                    track = pcm_snapshot(
+                        source, options, parallel=False, compute=compute, fallback=fallback
+                    ).analyze()
+                else:
+                    track = analyze_file(
+                        source,
+                        options,
+                        directory,
+                        parallel=False,
+                        compute=compute,
+                        fallback=fallback,
+                    )
+                return BatchResult(path, track, None)
             except (OSError, ValueError) as error:
                 return BatchResult(path, None, str(error))
 
@@ -246,3 +279,59 @@ class BatchSession(ExitStack):
             self.close()
             self.pool = None
         return [row if row is not None else process(sources[i]) for i, row in enumerate(rows)]
+
+
+def analyze_pcm_batch(
+    sources: Iterable[PCMSource],
+    *,
+    settings: Settings | None = None,
+    workers: int | None = None,
+    backend: BatchBackend = "auto",
+    device: Device = "auto",
+) -> list[BatchResult]:
+    """Analyze borrowed recordings with ordered, independent results.
+
+    Parameters
+    ----------
+    sources : iterable of PCMSource
+        Keep every input alive and unchanged through return. Process workers
+        borrow shared blocks or receive one shared copy per active recording.
+    settings : Settings or None
+        Detection options shared by all recordings.
+    workers : int or None
+        Positive concurrency ceiling. One selects sequential execution.
+    backend : {"auto", "thread", "process"}
+        Auto selects processes from eight recordings totaling 480 seconds.
+        CPU and available memory may reduce concurrency.
+    device : {"auto", "cpu", "cuda"}
+        Same GPU selection and automatic CPU retry as analyze_batch.
+
+    Returns
+    -------
+    list of BatchResult
+        Input order, with path derived from name and either track or error.
+
+    Raises
+    ------
+    ValueError
+        For invalid execution options or unavailable required CUDA.
+
+    Examples
+    --------
+    >>> rows = analyze_pcm_batch([PCMSource(samples, 48000)], workers=1)
+    """
+    valid: list[PCMSource] = []
+    errors: dict[int, BatchResult] = {}
+    for index, source in enumerate(sources):
+        try:
+            valid.append(require_pcm(source))
+        except ValueError as error:
+            errors[index] = BatchResult(Path("pcm"), None, str(error))
+    with BatchSession() as session:
+        rows = session.run_sources(
+            valid, settings or Settings.model_validate({}), workers, None, backend, device
+        )
+    if not errors:
+        return rows
+    results = iter(rows)
+    return [errors[i] if i in errors else next(results) for i in range(len(rows) + len(errors))]

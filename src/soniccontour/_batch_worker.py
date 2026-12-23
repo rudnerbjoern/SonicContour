@@ -2,9 +2,10 @@
 """Private subprocess entry point for file-level parallelism."""
 
 import sys
+from functools import partial
 
 from ._batch_pool import Request, reply
-from .analyzer import analyze_file
+from .analyzer import analyze_file, pcm_snapshot
 
 
 def main() -> None:
@@ -14,16 +15,29 @@ def main() -> None:
         if task.accelerated:
             from ._device_pipe import request
 
-            compute = request
+            compute = partial(request, borrowed=task.pcm is not None, scalar_only=task.fallback)
         try:
-            result = analyze_file(
-                task.path,
-                task.settings,
-                task.cache_dir,
-                parallel=False,
-                compute=compute,
-                fallback=task.fallback,
-            )
+            if task.pcm is not None:
+                from ._pcm_memory import attach
+
+                with attach(task.pcm) as source:
+                    result = pcm_snapshot(
+                        source,
+                        task.settings,
+                        parallel=False,
+                        compute=compute,
+                        fallback=task.fallback,
+                    ).analyze()
+                del source
+            else:
+                result = analyze_file(
+                    task.path,
+                    task.settings,
+                    task.cache_dir,
+                    parallel=False,
+                    compute=compute,
+                    fallback=task.fallback,
+                )
         except (OSError, ValueError) as error:
             result = str(error)
         # Match Track.to_json() so optional fields stay unset in the parent.

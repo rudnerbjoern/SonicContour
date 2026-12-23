@@ -96,12 +96,8 @@ def inspect_file(path: Path) -> tuple[int, float]:
     try:
         with path.open("rb") as stream, sf.SoundFile(stream) as source:
             frames = len(source)
-            # Include 128 MiB for interpreter and libraries, then 24 bytes per sample
-            # for decoded audio, filter copies and FFT workspaces. Small inputs
-            # still need room for temporary arrays and worker startup.
-            estimate = 128 * _MIB + frames * source.channels * 24
             duration = frames / source.samplerate if source.samplerate > 0 else 0.0
-            return max(_MINIMUM_FILE, estimate), duration
+            return working_bytes(frames, source.channels), duration
     except (OSError, sf.SoundFileError, ValueError, OverflowError):
         # The analyzer will report the input error in its original position.
         return _MINIMUM_FILE, 0.0
@@ -110,3 +106,8 @@ def inspect_file(path: Path) -> tuple[int, float]:
 def fits(required: int, reserved: int, available: int) -> bool:
     """Check a candidate against current free bytes and outstanding reservations."""
     return required + reserved + _HOST_RESERVE <= available
+
+
+def working_bytes(frames: int, channels: int) -> int:
+    """Reserve interpreter overhead plus 24 bytes/sample for PCM, filters and FFT."""
+    return max(_MINIMUM_FILE, 128 * _MIB + frames * channels * 24)

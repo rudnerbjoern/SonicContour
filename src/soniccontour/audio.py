@@ -67,13 +67,26 @@ def decode(path: Path) -> tuple[AudioArray, int, float, StreamInfo]:
         info = stream_info(path, audio)
         rate = audio.samplerate
         data = audio.read(dtype="float32", always_2d=True)
-    if not len(data) or not np.isfinite(data).all():
-        raise ValueError(f"No decodable audio samples in {path.name}.")
-    rms = math.sqrt(float(np.mean(np.square(data), dtype=np.float64)))
-    return data, rate, rms, info
+    return data, rate, native_rms(data, path.name), info
 
 
-def measure(path: Path, data: AudioArray, rate: int, rms: float, info: StreamInfo) -> AudioFile:
+def native_rms(data: AudioArray, name: str, *, pcm: bool = False) -> float:
+    """Check all native channels and compute their joint RMS before downmixing."""
+    # Allow peaks above full scale but leave float32 headroom for coherent
+    # FFT sums (up to 4916 samples), squared magnitudes and band sums.
+    if not len(data):
+        raise ValueError(f"No decodable audio samples in {name}.")
+    if pcm:
+        if not (float(data.min()) >= -1e12 and float(data.max()) <= 1e12):
+            raise ValueError("PCM samples must be finite with magnitude at most 1e12.")
+    elif not np.isfinite(data).all():
+        raise ValueError(f"No decodable audio samples in {name}.")
+    return math.sqrt(float(np.mean(np.square(data), dtype=np.float64)))
+
+
+def measure(
+    path: Path | str, data: AudioArray, rate: int, rms: float, info: StreamInfo
+) -> AudioFile:
     """Measure loudness on the original channels independently of the musical features."""
     duration = len(data) / rate
     # Integrated loudness requires at least one 400 ms block.
@@ -82,12 +95,17 @@ def measure(path: Path, data: AudioArray, rate: int, rms: float, info: StreamInf
 
 
 def measured_file(
-    path: Path, data: AudioArray, rate: int, rms: float, info: StreamInfo, loudness: float | None
+    path: Path | str,
+    data: AudioArray,
+    rate: int,
+    rms: float,
+    info: StreamInfo,
+    loudness: float | None,
 ) -> AudioFile:
     """Combine native sample statistics and optional integrated LUFS."""
     duration = len(data) / rate
     return AudioFile(
-        name=path.name,
+        name=path.name if isinstance(path, Path) else path,
         title=info.title,
         artist=info.artist,
         duration_s=duration,

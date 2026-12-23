@@ -13,9 +13,11 @@ from typing import TYPE_CHECKING
 from ._device import Compute, Device, DeviceError, accelerator
 from .cache import CacheEntry
 from .models import AudioFile, Key, Settings, Tempo, Track
+from .pcm import PCMSource, metadata_for, require_pcm, sample_view, shared_offset
 
 # Cache hits and playback work without importing the numerical stack.
 if TYPE_CHECKING:
+    from ._formats import StreamInfo
     from .audio import AudioArray, FeatureArray
     from .energy import EnergyWindows
 
@@ -63,7 +65,7 @@ def _tempo_options(
 class PreparedTrack:
     """Snapshot of measured features for repeated analysis of the same recording.
 
-    Create with `prepare`. The snapshot retains neither the recording nor decoded samples.
+    Create with `prepare` or `prepare_pcm`. The snapshot retains neither the recording nor decoded samples.
     """
 
     _file: AudioFile
@@ -148,47 +150,59 @@ def prepare_snapshot(
     """Prepare a snapshot and optionally inspect the original read-only channels once."""
     import soundfile as sf
 
-    from .audio import decode, measure
+    from .audio import decode
 
     try:
         data, rate, rms, stream = decode(path)
-        # Native-rate loudness and the downmixed feature extraction are independent.
-        # Batch workers own their parallelism and avoid nested thread pools.
-        data.flags.writeable = False
-        if compute is not None:
-            from .audio import batches, measured_file, rhythm_from_spectra
-            from .tonality import keys, tonal_from_spectra
-
-            output = compute(data, rate, rms)
-            if isinstance(output, tuple):
-                loudness, rhythm, tonal = output
-                info = measured_file(path, data, rate, rms, stream, loudness)
-                power, onset = rhythm_from_spectra(batches(rhythm))
-                chroma, bass = tonal_from_spectra(batches(tonal))
-                features = _Features(power, onset, chroma, keys(chroma, bass, len(data) / rate))
-                del output, rhythm, tonal
-            else:
-                assert output is None or isinstance(output, float)
-                info = measured_file(path, data, rate, rms, stream, output)
-                features = _features(data, rate, rms)
-                compute = None
-            if on_audio:
-                on_audio(data)
-        elif parallel and len(data) >= rate:
-            with ThreadPoolExecutor(max_workers=1) as pool:
-                measurement = pool.submit(measure, path, data, rate, rms, stream)
-                features = _features(data, rate, rms)
-                if on_audio:
-                    on_audio(data)
-                info = measurement.result()
-        else:
-            info = measure(path, data, rate, rms, stream)
-            features = _features(data, rate, rms)
-            if on_audio:
-                on_audio(data)
-        bpm, windows = features.timing(info, settings, compute)
+        return _snapshot(path.name, data, rate, rms, stream, settings, parallel, compute, on_audio)
     except (OSError, sf.SoundFileError) as error:
         raise ValueError(f"Could not read audio file ({path}): {error}") from error
+
+
+def _snapshot(
+    name: str,
+    data: AudioArray,
+    rate: int,
+    rms: float,
+    stream: StreamInfo,
+    settings: Settings,
+    parallel: bool,
+    compute: Compute | None,
+    on_audio: Callable[[AudioArray], None] | None = None,
+) -> PreparedTrack:
+    from .audio import measure
+
+    # Native-rate loudness and the downmixed feature extraction are independent.
+    # Batch workers own their parallelism and avoid nested thread pools.
+    data.flags.writeable = False
+    if compute is not None:
+        from .audio import batches, measured_file, rhythm_from_spectra
+        from .tonality import keys, tonal_from_spectra
+
+        output = compute(data, rate, rms)
+        if isinstance(output, tuple):
+            loudness, rhythm, tonal = output
+            info = measured_file(name, data, rate, rms, stream, loudness)
+            power, onset = rhythm_from_spectra(batches(rhythm))
+            chroma, bass = tonal_from_spectra(batches(tonal))
+            features = _Features(power, onset, chroma, keys(chroma, bass, len(data) / rate))
+            del output, rhythm, tonal
+        else:
+            assert output is None or isinstance(output, float)
+            info = measured_file(name, data, rate, rms, stream, output)
+            features = _features(data, rate, rms)
+            compute = None
+    elif parallel and len(data) >= rate:
+        with ThreadPoolExecutor(max_workers=1) as pool:
+            measurement = pool.submit(measure, name, data, rate, rms, stream)
+            features = _features(data, rate, rms)
+            info = measurement.result()
+    else:
+        info = measure(name, data, rate, rms, stream)
+        features = _features(data, rate, rms)
+    if on_audio:
+        on_audio(data)
+    bpm, windows = features.timing(info, settings, compute)
     return PreparedTrack(info, features, settings, bpm, windows)
 
 
@@ -329,3 +343,105 @@ def analyze_file(
     if entry:
         entry.save(track)
     return track
+
+
+def pcm_snapshot(
+    source: PCMSource,
+    settings: Settings,
+    *,
+    parallel: bool,
+    compute: Compute | None,
+    fallback: bool,
+) -> PreparedTrack:
+    from ._formats import StreamInfo
+    from .audio import native_rms
+
+    metadata = metadata_for(require_pcm(source))
+    data = sample_view(source)
+    shared_offset(source, data)
+    rate = metadata.sample_rate_hz
+    rms = native_rms(data, metadata.name, pcm=True)
+    stream = StreamInfo(
+        metadata.format,
+        metadata.codec,
+        metadata.bit_depth,
+        metadata.bitrate_kbps,
+        metadata.title,
+        metadata.artist,
+    )
+    try:
+        return _snapshot(metadata.name, data, rate, rms, stream, settings, parallel, compute)
+    except DeviceError as error:
+        if not fallback:
+            raise ValueError(str(error)) from error
+        return _snapshot(metadata.name, data, rate, rms, stream, settings, parallel, None)
+
+
+def prepare_pcm(
+    source: PCMSource, settings: Settings | None = None, *, device: Device = "auto"
+) -> PreparedTrack:
+    """Measure borrowed PCM for repeated analysis without file access.
+
+    Parameters
+    ----------
+    source : PCMSource
+        Native float32 mono or stereo recording.
+    settings : Settings or None
+        Initial analysis settings.
+    device : {"auto", "cpu", "cuda"}
+        Auto uses CPU for one recording. CUDA requires the optional extra.
+
+    Returns
+    -------
+    PreparedTrack
+        Independent features without a reference to the samples.
+
+    Raises
+    ------
+    ValueError
+        For invalid samples, metadata or unavailable required CUDA.
+
+    Examples
+    --------
+    >>> prepared = prepare_pcm(PCMSource(samples, 48000))
+    >>> track = prepared.analyze(Settings(min_change=1.5))
+    """
+    with accelerator(device, automatic=False) as compute:
+        return pcm_snapshot(
+            source,
+            settings or Settings.model_validate({}),
+            parallel=True,
+            compute=compute,
+            fallback=device == "auto",
+        )
+
+
+def analyze_pcm(
+    source: PCMSource, settings: Settings | None = None, *, device: Device = "auto"
+) -> Track:
+    """Analyze decoded PCM once without opening the source.
+
+    Parameters
+    ----------
+    source : PCMSource
+        Native float32 mono or stereo recording.
+    settings : Settings or None
+        Detection options, including overview interval in seconds.
+    device : {"auto", "cpu", "cuda"}
+        Same selection as prepare_pcm.
+
+    Returns
+    -------
+    Track
+        Complete analysis in source seconds.
+
+    Raises
+    ------
+    ValueError
+        For invalid input or unavailable required CUDA.
+
+    Examples
+    --------
+    >>> track = analyze_pcm(PCMSource(samples, 44100), Settings(interval_s=0.5))
+    """
+    return prepare_pcm(source, settings, device=device).analyze()

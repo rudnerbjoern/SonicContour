@@ -75,12 +75,21 @@ changelog and distribution files together. The analysis schema has its own
 version. Keep release notes under `## Unreleased` in [CHANGELOG.md](CHANGELOG.md)
 and describe the effects for users.
 
-The [checks workflow](.github/workflows/checks.yml) tests pull requests on
-Linux, Windows and macOS. After a merge, it compares the Git tree on `main`
+The [checks workflow](.github/workflows/checks.yml) runs Linux and Windows
+checks for all pull requests. Drafts report `Draft checks`. Marking a PR
+ready for review triggers a new run that reports the required `PR checks`
+result. Release branches report `PR checks` even while in draft.
+
+To check Apple silicon, select **Actions → Check SonicContour → Run workflow**
+and enable **Also run native macOS checks on Apple silicon**. Only this
+manual run waits for a macOS runner. Automatic checks and releases require
+Linux and Windows.
+
+After a merge, the checks workflow compares the Git tree on `main`
 with the tree tested by the pull request. For an exact match and successful
 checks in this repository, only Linux repeats the verification and builds the
-release packages. A different tree, missing evidence or a manual checks run
-uses all three platforms.
+release packages. A different tree or missing evidence runs both Linux
+and Windows.
 
 The [release workflow](.github/workflows/release.yml) starts after the checks
 finish. Automatic publication requires a successful push run on `main` for

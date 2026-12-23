@@ -4,7 +4,13 @@ on:
   push:
     branches: [main]
   pull_request:
+    types: [opened, synchronize, reopened, ready_for_review, converted_to_draft]
   workflow_dispatch:
+    inputs:
+      include_macos:
+        description: Also run native macOS checks on Apple silicon
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -40,7 +46,12 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: ${{ fromJSON(needs.plan.outputs.reuse == 'true' && '["ubuntu-latest"]' || '["ubuntu-latest","windows-latest","macos-latest"]') }}
+        os: >-
+          ${{ fromJSON(
+            needs.plan.outputs.reuse == 'true' && '["ubuntu-latest"]' ||
+            github.event_name == 'workflow_dispatch' && inputs.include_macos &&
+            '["ubuntu-latest","windows-latest","macos-latest"]' ||
+            '["ubuntu-latest","windows-latest"]') }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -125,7 +136,10 @@ jobs:
           overwrite: true
 
   pr-checks:
-    name: PR checks
+    # Keep draft feedback separate from the required merge check.
+    name: >-
+      ${{ github.event.pull_request.draft == true &&
+          !startsWith(github.head_ref, 'release/') && 'Draft checks' || 'PR checks' }}
     if: always() && github.event_name == 'pull_request'
     needs: verify
     runs-on: ubuntu-latest
