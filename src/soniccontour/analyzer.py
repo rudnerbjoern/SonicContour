@@ -180,18 +180,13 @@ def _snapshot(
         from .tonality import keys, tonal_from_spectra
 
         output = compute(data, rate, rms)
-        if isinstance(output, tuple):
-            loudness, rhythm, tonal = output
-            info = measured_file(name, data, rate, rms, stream, loudness)
-            power, onset = rhythm_from_spectra(batches(rhythm))
-            chroma, bass = tonal_from_spectra(batches(tonal))
-            features = _Features(power, onset, chroma, keys(chroma, bass, len(data) / rate))
-            del output, rhythm, tonal
-        else:
-            assert output is None or isinstance(output, float)
-            info = measured_file(name, data, rate, rms, stream, output)
-            features = _features(data, rate, rms)
-            compute = None
+        assert isinstance(output, tuple)
+        loudness, rhythm, tonal = output
+        info = measured_file(name, data, rate, rms, stream, loudness)
+        power, onset = rhythm_from_spectra(batches(rhythm))
+        chroma, bass = tonal_from_spectra(batches(tonal))
+        features = _Features(power, onset, chroma, keys(chroma, bass, len(data) / rate))
+        del output, rhythm, tonal
     elif parallel and len(data) >= rate:
         with ThreadPoolExecutor(max_workers=1) as pool:
             measurement = pool.submit(measure, name, data, rate, rms, stream)
@@ -218,7 +213,7 @@ def prepare(
     settings : Settings or None
         Initial analysis settings, including any preferred tempo in BPM.
     device : {"auto", "cpu", "cuda"}
-        Auto keeps individual tracks on the CPU. CUDA requires the optional cuda extra.
+        Auto tries CUDA and falls back to CPU. Explicit CUDA requires the cuda extra.
 
     Returns
     -------
@@ -235,13 +230,14 @@ def prepare(
     >>> prepared = prepare("song.mp3")
     >>> track = prepared.analyze()
     """
-    with accelerator(device, automatic=False) as compute:
+    options = settings or Settings.model_validate({})
+    with accelerator(device) as compute:
         try:
-            return prepare_snapshot(
-                Path(path), settings or Settings.model_validate({}), parallel=True, compute=compute
-            )
+            return prepare_snapshot(Path(path), options, parallel=True, compute=compute)
         except DeviceError as error:
-            raise ValueError(str(error)) from error
+            if device != "auto":
+                raise ValueError(str(error)) from error
+    return prepare_snapshot(Path(path), options, parallel=True)
 
 
 def analyze(
@@ -284,8 +280,8 @@ def analyze(
     cache_dir : str or path-like or None
         Optional trusted local directory for validated results. Disabled by default.
     device : {"auto", "cpu", "cuda"}
-        Auto uses CPU for individual tracks. CUDA requires the optional cuda extra
-        and can produce small rounding differences.
+        Auto tries CUDA and falls back to CPU. Explicit CUDA requires the cuda extra.
+        GPU results may differ slightly in rounding.
 
     Returns
     -------
@@ -312,8 +308,17 @@ def analyze(
         bpm=bpm,
         bpm_range=bpm_range,
     )
-    with accelerator(device, automatic=False) as compute:
-        return analyze_file(Path(path), settings, cache_dir, parallel=True, compute=compute)
+    return analyze_path(Path(path), settings, cache_dir, device)
+
+
+def analyze_path(
+    path: Path, settings: Settings, cache_dir: str | PathLike[str] | None, device: Device
+) -> Track:
+    """Apply the same single-file device policy to the Python API and CLI."""
+    with accelerator(device) as compute:
+        return analyze_file(
+            path, settings, cache_dir, parallel=True, compute=compute, fallback=device == "auto"
+        )
 
 
 def analyze_file(
@@ -389,7 +394,7 @@ def prepare_pcm(
     settings : Settings or None
         Initial analysis settings.
     device : {"auto", "cpu", "cuda"}
-        Auto uses CPU for one recording. CUDA requires the optional extra.
+        Auto tries CUDA and falls back to CPU. Explicit CUDA requires the cuda extra.
 
     Returns
     -------
@@ -406,7 +411,7 @@ def prepare_pcm(
     >>> prepared = prepare_pcm(PCMSource(samples, 48000))
     >>> track = prepared.analyze(Settings(min_change=1.5))
     """
-    with accelerator(device, automatic=False) as compute:
+    with accelerator(device) as compute:
         return pcm_snapshot(
             source,
             settings or Settings.model_validate({}),

@@ -15,7 +15,7 @@ def main() -> None:
         if task.accelerated:
             from ._device_pipe import request
 
-            compute = partial(request, borrowed=task.pcm is not None, scalar_only=task.fallback)
+            compute = partial(request, borrowed=task.pcm is not None)
         try:
             if task.pcm is not None:
                 from ._pcm_memory import attach

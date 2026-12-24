@@ -45,7 +45,7 @@ snapshot = prepare("song.mp3", device="cpu")
 
 | Device | Behavior |
 | --- | --- |
-| `auto` (default) | Try GPU loudness measurement for uncached process batches of at least eight files with more than one worker, or any uncached batch after a successful warm-up. Keep the remaining analysis on CPU. Use CPU when CUDA is unavailable or fails. |
+| `auto` (default) | Try the same GPU operations as `cuda` for every recording, including single inputs and small batches. Use CPU if initialization fails and retry an affected recording on CPU if a GPU operation fails. |
 | `cpu` | Use the original CPU implementation throughout. |
 | `cuda` | Require CUDA. Accelerate loudness, downmix, resampling, rhythm and tonal spectra, and groups of equal-length local tempo autocorrelations. Keep decoding, edge windows, scoring and serialization on CPU. |
 
@@ -71,8 +71,8 @@ individual computation failures as file errors in batches.
 
 The first run can compile kernels. Compare repeated runs including transfers,
 worker startup and shutdown. A shared GPU can become the bottleneck when
-every file sends full spectra through it. The automatic path limits transfers
-to the native samples and loudness result. Small floating-point differences
+every file sends full spectra through it. Auto selects by availability and
+does not time the devices to choose the faster one. Small floating-point differences
 can affect rounded energy values. Choose `cpu` for CPU reproducibility.
 CPU and CUDA cache keys are separate. The analysis JSON schema is unchanged.
 
@@ -116,16 +116,15 @@ parallel, consider `workers=1` for each call. CPU process pools live for one
 batch call. GPU reuse works across calls in the same process, including
 calls from different threads. Separate CLI invocations do not share a worker.
 
-`warmup()` runs synthetic 44.1 and 48 kHz stereo samples through the loudness
-path. It returns `True` when CUDA is ready or `False` for CPU fallback.
-`warmup("cuda")` requires CUDA and primes the extra spectral and tempo
-operations. Select `device="cuda"` on the analysis calls as well to use them.
-Other shapes and rates may require further initialization. Warm-up does not
-change single-track defaults or override explicit CPU selection.
+`warmup()` and `warmup("cuda")` prime loudness, resampling, spectra and local
+tempo operations using synthetic inputs. Both return `True` when CUDA is ready.
+If initialization fails, `warmup()` returns `False` and `warmup("cuda")` raises
+`ValueError`. Other shapes and rates may require further initialization.
+Warm-up is optional and never overrides explicit CPU selection.
 
 The default idle timeout is 60 seconds after the last GPU call finishes.
 Pass `idle_timeout_s=None` to retain resources across longer pauses.
-After timeout or shutdown, the usual automatic size thresholds apply again.
+After timeout or shutdown, the next Auto or CUDA call can start a fresh GPU worker.
 `shutdown()` waits for active calls and frees the library's GPU pool and plans.
 It is process-wide. If several jobs share the worker, call it when all have
 finished. The driver context and CuPy kernel cache may outlive the worker.

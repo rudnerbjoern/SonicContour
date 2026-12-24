@@ -4,7 +4,7 @@
 import argparse
 from pathlib import Path
 
-from .overview import build, project_row, save
+from .overview import build, project_row, save, scaling_table
 
 
 def main() -> None:
@@ -26,6 +26,7 @@ def main() -> None:
     print(save(local, report))
     if not any(t.mode == "cpu" and t.status == "ok" for t in report.trials):
         raise SystemExit("No successful CPU measurement. See the local report.")
+    print("\n".join(scaling_table(report)))
     print("Copy this row into benchmarks/README.md")
     print(project_row(report))
 

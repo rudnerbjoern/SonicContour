@@ -130,7 +130,8 @@ print(entry.bpm, entry.key, entry.energy)</code></pre>
 soniccontour "SonicContour - $title.mp3" --device cuda --summary</code></pre>
       <p>In Python, pass <code>device="cuda"</code> to <code>analyze</code>,
         <code>prepare</code> or <code>analyze_batch</code>. The default <code>auto</code>
-        mode can accelerate loudness in eligible batches and falls back to CPU.
+        mode tries the same GPU operations for single tracks and batches,
+        then falls back to CPU if CUDA is unavailable or fails.
         Choose <code>cpu</code> to run entirely on the processor.</p>
       <p><a href="https://github.com/rudnerbjoern/SonicContour/blob/main/docs/listening.md">Compare CPU and CUDA in the local listening room</a>
         on the same song. For repeated batches, <a href="https://github.com/rudnerbjoern/SonicContour/blob/main/docs/performance.md">warm up CUDA once in Python</a>

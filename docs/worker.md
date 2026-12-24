@@ -95,9 +95,9 @@ and `--output` are incompatible with `--serve`.
 
 Warm-up is optional. Send it early to overlap GPU startup with file discovery.
 Successful warm-up keeps CUDA ready until shutdown, including across long
-pauses. Automatic mode can then accelerate loudness even in small uncached
-groups. Use `--device cuda` to require [additional GPU operations](performance.md#nvidia-cuda)
-or `--device cpu` to skip GPU initialization.
+pauses. Auto tries [CUDA acceleration](performance.md#nvidia-cuda) for any
+batch size, even without warm-up, and falls back to CPU on GPU failure.
+Use `--device cuda` to require CUDA or `--device cpu` to skip GPU initialization.
 
 The CPU pool starts on demand. A backend change or a larger concurrency
 requirement replaces it. Sequential requests run in the host. See

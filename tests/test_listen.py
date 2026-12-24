@@ -7,19 +7,20 @@ import os
 import time
 from collections.abc import Iterator
 from concurrent.futures import Future
-from contextlib import closing
+from contextlib import closing, nullcontext
 from http.client import HTTPConnection
 from io import BytesIO
 from pathlib import Path
 from threading import Thread
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 import pytest
 import soundfile as sf
 
 from examples.generate_demo import SAMPLE_RATE, bass_break, write_demo
 from examples.listen import create_server
-from soniccontour import LightingTrack, Track
+from soniccontour import LightingTrack, Settings, Track
+from soniccontour._device import DeviceError
 
 
 @pytest.fixture(scope="module")
@@ -80,7 +81,9 @@ def test_listening_workspace(listener: int, tmp_path: Path) -> None:
     path = tmp_path / "four-beat-break.mp3"
     write_demo(path)
     audio = path.read_bytes()
-    result = json.loads(_request(listener, "/analyze?min_change=0.9&hysteresis=0.35", audio))
+    result = json.loads(
+        _request(listener, "/analyze?device=cpu&min_change=0.9&hysteresis=0.35", audio)
+    )
     track = Track.model_validate(result["track"])
     assert b'id="trends"' in _request(listener, "/")
     assert track.settings.min_change == 0.9
@@ -130,6 +133,28 @@ def test_device_lifecycle() -> None:
     stop.assert_called_once()
 
 
+def test_auto_retries_with_cpu_snapshot(tmp_path: Path) -> None:
+    path = tmp_path / "input.wav"
+    sf.write(path, bass_break(), SAMPLE_RATE)
+    compute = Mock(side_effect=DeviceError("lost GPU"))
+    with (
+        patch("examples.listen.warmup"),
+        create_server() as server,
+        patch.object(server, "device_status", return_value={"status": "ready"}),
+        patch(
+            "examples.listen.accelerator",
+            side_effect=lambda d: nullcontext(None if d == "cpu" else compute),
+        ),
+    ):
+        automatic = server.analyze(path, Settings(), None, "auto", False)
+        cpu = server.analyze(path, Settings(), None, "cpu", False)
+        compute.assert_called_once()
+        assert json.loads(automatic)["device"] == "cpu"
+        assert json.loads(automatic)["track"] == json.loads(cpu)["track"]
+        with pytest.raises(DeviceError, match="lost GPU"):
+            server.analyze(path, Settings(), None, "cuda", False)
+
+
 @pytest.mark.skipif(os.environ.get("SONICCONTOUR_TEST_CUDA") != "1", reason="Requires CUDA")
 def test_compare_devices(listener: int) -> None:
     audio = _request(listener, "/demo.mp3")
@@ -146,7 +171,8 @@ def test_compare_devices(listener: int) -> None:
     assert result["benchmark"]["cpu"] > 0
     assert result["benchmark"]["cuda"] == result["seconds"] > 0
     assert json.loads(_request(listener, "/analyze?device=cuda", audio))["reused"]
-    assert not json.loads(_request(listener, "/analyze?device=auto", audio))["reused"]
+    automatic = json.loads(_request(listener, "/analyze?device=auto", audio))
+    assert automatic["device"] == "cuda" and automatic["reused"]
 
 
 def test_local_audio_preview(listener: int) -> None:
@@ -222,7 +248,7 @@ def test_rejected_requests(listener: int) -> None:
 def test_compare_snapshot(listener: int) -> None:
     """Compare through the existing loopback server without another recording upload."""
     audio = _request(listener, "/demo.mp3")
-    baseline = json.loads(_request(listener, "/analyze?min_change=1.5", audio))
+    baseline = json.loads(_request(listener, "/analyze?device=cpu&min_change=1.5", audio))
     assert _request(listener, "/compare.js")
     assert "lighting" not in baseline
     assert baseline["summary"] == Track.model_validate(baseline["track"]).summary().model_dump()

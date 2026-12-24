@@ -34,7 +34,6 @@ class _Job(Model):
 class _Reply(Model):
     loudness: float | None = None
     error: str | None = None
-    scalar: bool = False
 
 
 @contextmanager
@@ -69,11 +68,10 @@ def request(
     rms: float,
     *,
     borrowed: bool = False,
-    scalar_only: bool = False,
 ) -> Output:
     """Ask the parent for a single GPU operation while retaining the CPU input."""
     mapping = None
-    if sys.platform == "win32" and not (borrowed and scalar_only and rate):
+    if sys.platform == "win32":
         from uuid import uuid4
 
         mapping = uuid4().hex
@@ -97,8 +95,6 @@ def request(
         reply = _Reply.model_validate_json(sys.stdin.buffer.readline())
         if reply.error:
             raise DeviceError(reply.error)
-        if reply.scalar:
-            return reply.loudness
         if shared:
             shared.seek(0)
         arrays = [_read(shared or sys.stdin.buffer, shape, bool(rate)) for shape in job.shapes]
@@ -140,17 +136,13 @@ def respond(
             if isinstance(output, tuple):
                 loudness = output[0]
                 arrays = [output[1], output[2]]
-            elif isinstance(output, np.ndarray):
-                loudness, arrays = None, [output]
             else:
-                loudness, arrays = output, []
+                loudness, arrays = None, [output]
             if shared:
                 shared.seek(0)
                 for array in arrays:
                     shared.write(memoryview(np.ascontiguousarray(array)).cast("B"))
-            writer.write(
-                _Reply(loudness=loudness, scalar=not arrays).model_dump_json().encode() + b"\n"
-            )
+            writer.write(_Reply(loudness=loudness).model_dump_json().encode() + b"\n")
             if not shared:
                 for array in arrays:
                     writer.write(memoryview(np.ascontiguousarray(array)).cast("B"))

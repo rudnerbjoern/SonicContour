@@ -169,14 +169,14 @@ def test_sorting_score_only_uses_loudness_for_track_comparison(tmp_path: Path) -
     t = np.arange(6 * RATE) / RATE
     sf.write(path, 0.25 * np.sin(2 * np.pi * 85 * t), RATE)
     info, _ = read_audio(path)
-    baseline = analyze(path)
+    baseline = analyze(path, device="cpu")
     original = baseline.energy.global_level
     assert 1.4 < original < 5.6
     for difference in (-5.0, 0.0, 5.0, None):
         loudness = None if difference is None else -8.742 + difference
         measured = info.model_copy(update={"integrated_lufs": loudness})
         with patch("soniccontour.audio.measure", return_value=measured):
-            track = analyze(path)
+            track = analyze(path, device="cpu")
         # 35% compensation, 0.25 levels/dB, 0.81 scale below the upper knee.
         expected = original - (difference or 0) * 0.35 * 0.25 * 0.81
         assert track.energy.normalized_level == pytest.approx(expected, abs=0.011)

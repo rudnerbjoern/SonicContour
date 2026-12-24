@@ -185,7 +185,8 @@ Use `workers=1` to run sequentially. Specify a private `cache_dir` for persisten
 `analyze_batch`. See [examples and cache invalidation](performance.md).
 
 The `device` keyword on `analyze`, `prepare` and `analyze_batch` accepts
-`"auto"`, `"cpu"` or `"cuda"`. Individual tracks default to CPU. See
+`"auto"`, `"cpu"` or `"cuda"`. Auto uses the same GPU operations as CUDA
+with CPU fallback for both individual tracks and batches, including decoded PCM. See
 [GPU requirements and fallback behavior](performance.md#nvidia-cuda).
 
 Use `warmup(device="auto", *, background=False, idle_timeout_s=60)` before

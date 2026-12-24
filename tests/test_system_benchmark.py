@@ -3,9 +3,9 @@
 
 import subprocess
 import sys
-from contextlib import nullcontext
 from pathlib import Path
-from unittest.mock import patch
+from types import SimpleNamespace
+from unittest.mock import Mock, patch
 
 import numpy as np
 import pytest
@@ -13,7 +13,7 @@ from pydantic import ValidationError
 
 from benchmarks import __main__ as cli
 from benchmarks import hardware, overview, runner
-from benchmarks.report import MATRIX, Hardware, Report, Trial
+from benchmarks.report import MATRIX, Hardware, Report, Trial, WorkerStep, worker_limits
 
 
 def sample_report(cuda: bool = False) -> Report:
@@ -54,6 +54,10 @@ def sample_report(cuda: bool = False) -> Report:
         cupy="14.3" if cuda else None,
         hardware=hw,
         trials=rows,
+        scaling=[
+            WorkerStep(workers=w, trials=[t for t in rows if t.count == 128])
+            for w in worker_limits(8)
+        ],
     )
 
 
@@ -66,6 +70,13 @@ def test_portable_cpu_inputs() -> None:
     trial = runner.measure(sources, 1, "cpu")
     assert trial.status == "ok" and trial.seconds and trial.seconds > 0
     assert len(trial.times_s) == 3 and trial.digest
+    with (
+        patch.object(runner, "available_bytes", return_value=8 * 1024**3),
+        patch.object(runner.sc, "analyze_pcm_batch", wraps=runner.sc.analyze_pcm_batch) as analyze,
+    ):
+        serial = runner.measure(sources, 1, "cpu", workers=1)
+        assert serial.digest == trial.digest
+        assert [call.kwargs["workers"] for call in analyze.call_args_list] == [1] * 4
 
 
 def test_resource_limits() -> None:
@@ -73,7 +84,7 @@ def test_resource_limits() -> None:
         patch.object(runner, "available_bytes", return_value=1),
         patch.object(runner, "inputs") as make,
     ):
-        assert [r.status for r in runner.run_case(8, 240, False)] == ["low-ram"] + ["no-cuda"] * 2
+        assert [r.status for r in runner.run_case(8, 240, None)] == ["low-ram", "no-cuda"]
         make.assert_not_called()
     with patch.object(runner, "available_bytes", return_value=0):
         assert runner.enough_memory(1, 30)
@@ -82,7 +93,7 @@ def test_resource_limits() -> None:
         patch.object(runner, "available_bytes", return_value=8 * 1024**3),
         patch.object(runner, "inputs", side_effect=MemoryError),
     ):
-        assert all(t.status == "low-ram" for t in runner.run_case(1, 30, True))
+        assert all(t.status == "low-ram" for t in runner.run_case(1, 30, 4096))
 
 
 def test_unstable_and_failed_trials_have_no_score() -> None:
@@ -108,14 +119,16 @@ def test_unstable_and_failed_trials_have_no_score() -> None:
 def test_device_budgets(pool: int, longest: int) -> None:
     minutes = [s // 60 for n, s, m in MATRIX if n == 1 and m == "cuda" and s >= 240]
     assert max(n for n in minutes if runner.required_pool_mib(n * 60) <= pool * 1024) == longest
-    with (
-        patch.object(runner, "session", return_value=nullcontext(pool * 1024)),
-        patch.object(runner, "inputs") as make,
-    ):
+    with patch.object(runner, "inputs") as make:
         if longest < 240:
-            assert runner.measure(None, 14400, "cuda").status == "pool-unavailable"
+            assert (
+                runner.measure(None, 14400, "cuda", pool_mib=pool * 1024).status
+                == "pool-unavailable"
+            )
         with patch.object(runner, "available_bytes", return_value=1):
-            assert runner.measure(None, longest * 60, "cuda").status == "low-ram"
+            assert (
+                runner.measure(None, longest * 60, "cuda", pool_mib=pool * 1024).status == "low-ram"
+            )
         make.assert_not_called()
 
 
@@ -123,14 +136,17 @@ def test_same_workloads_on_every_host() -> None:
     for cuda in (True, False):
         hw = sample_report(cuda).hardware
         with (
-            patch.object(runner, "detect", return_value=hw),
+            patch.object(runner, "detect", return_value=(hw, 16384 if cuda else None)) as detect,
             patch.object(runner, "available_bytes", return_value=1),
-            patch.object(runner, "session", return_value=nullcontext(16384)),
             patch.object(runner, "inputs") as make,
         ):
             report = runner.run()
+            detect.assert_called_once_with()
             assert tuple((r.count, r.duration_s, r.mode) for r in report.trials) == MATRIX
-            assert len(report.trials) == 31
+            assert len(report.trials) == 24
+            assert {t.mode for t in report.trials} == {"cpu", "cuda"}
+            assert report.scaling
+            assert all(t.status in ("low-ram", "no-cuda") for s in report.scaling for t in s.trials)
             assert all(
                 t.status in ("low-ram", "no-cuda", "pool-unavailable") for t in report.trials
             )
@@ -188,7 +204,8 @@ def test_hardware_without_optional_tools() -> None:
         patch.object(hardware, "package", return_value=None),
         patch.object(hardware.sc, "warmup") as warm,
     ):
-        profile = hardware.detect()
+        profile, pool = hardware.detect()
+        assert pool is None
         assert profile.cuda == "not-installed" and profile.vram_mib == 4060
         warm.assert_not_called()
     with (
@@ -196,10 +213,52 @@ def test_hardware_without_optional_tools() -> None:
         patch.object(hardware, "command", return_value=""),
         patch.object(hardware, "package", return_value="14.3"),
         patch.object(hardware.sc, "warmup", side_effect=ValueError("driver unavailable")),
-        patch.object(hardware.sc, "shutdown") as close,
     ):
-        assert hardware.detect().cuda == "unavailable"
-        close.assert_called_once()
+        profile, pool = hardware.detect()
+        assert profile.cuda == "unavailable" and pool is None
+
+
+@pytest.mark.parametrize("interrupt", [False, True])
+def test_one_cuda_session_per_run(interrupt: bool) -> None:
+    runner.sc.shutdown()
+    factory = Mock()
+    gpu = factory.return_value
+    gpu.total_bytes = 12 * 1024**3
+    gpu.pool_limit_bytes = 4096 * hardware.MIB
+    cp = Mock()
+    cp.cuda.runtime.getDeviceProperties.return_value = {"name": b"Test GPU"}
+    source = runner.inputs(1, 1)
+    with (
+        patch.dict(sys.modules, {"cupy": cp, "soniccontour._cuda": SimpleNamespace(Cuda=factory)}),
+        patch.object(hardware, "host", return_value=("CPU", 8192, "")),
+        patch.object(hardware, "command", return_value=""),
+        patch.object(hardware, "package", return_value="14.3"),
+        patch.object(hardware, "cuda_memory", wraps=hardware.cuda_memory) as budget,
+        patch.object(runner.sc, "warmup", wraps=runner.sc.warmup) as warm,
+        patch.object(runner.sc, "shutdown", wraps=runner.sc.shutdown) as close,
+        patch.object(runner, "cpu_limit", return_value=4),
+        patch.object(runner, "available_bytes", return_value=16 * 1024**3),
+        patch.object(runner, "inputs", side_effect=lambda n, s: source * n),
+        patch.object(
+            runner.sc,
+            "analyze_pcm_batch",
+            side_effect=KeyboardInterrupt if interrupt else MemoryError,
+        ),
+    ):
+        if interrupt:
+            with pytest.raises(KeyboardInterrupt):
+                runner.run()
+        else:
+            report = runner.run()
+            trials = report.trials + [t for step in report.scaling for t in step.trials]
+            assert report.hardware.cuda == "ready"
+            assert {t.pool_mib for t in trials if t.mode == "cuda"} == {4096}
+        warm.assert_called_once_with("cuda", idle_timeout_s=None)
+        factory.assert_called_once_with()
+        gpu.warmup.assert_called_once_with()
+        budget.assert_called_once_with()
+        close.assert_called_once_with()
+        gpu.close.assert_called_once_with()
 
 
 def test_round_memory_for_display_only() -> None:
@@ -270,5 +329,68 @@ def test_print_row_without_editing_project(
         cli.main()
     row = capsys.readouterr().out.splitlines()[-1]
     assert row.startswith("| Example CPU | 8 GB | Example GPU | 8 GB |")
-    assert row.endswith("| 240.0 | 480.0 | 480.0 | 3840.0 | 7680.0 | 240 |")
+    assert row.endswith("| 240.0 | 480.0 | 3840.0 | 7680.0 | 240 | 1 / 1 |")
     assert table.read_text(encoding="utf-8") == "Manually entered rows"
+
+
+@pytest.mark.parametrize(
+    ("limit", "expected"),
+    [
+        (1, [1]),
+        (4, [1, 2, 4]),
+        (6, [1, 2, 4, 6]),
+        (24, [1, 2, 4, 8, 16, 24]),
+        (128, [1, 2, 4, 8, 16, 32, 64, 128]),
+    ],
+)
+def test_worker_limits(limit: int, expected: list[int]) -> None:
+    assert worker_limits(limit) == expected
+
+
+def test_worker_comparison_reuses_inputs_and_respects_cpu_limit() -> None:
+    sources = runner.inputs(1, 1) * 128
+    with (
+        patch.object(runner, "cpu_limit", return_value=4) as capacity,
+        patch.object(runner, "prepare_inputs", return_value=sources) as prepare,
+        patch.object(runner, "available_bytes", return_value=2 * 1024**3),
+        patch.object(runner.sc, "analyze_pcm_batch", side_effect=MemoryError) as analyze,
+    ):
+        steps = runner.run_scaling(None)
+    capacity.assert_called_once_with(128, 128)
+    prepare.assert_called_once_with(128, 30)
+    assert [step.workers for step in steps] == [1, 2, 4]
+    assert [call.kwargs["workers"] for call in analyze.call_args_list] == [1, 2]
+    assert all(call.args[0] is sources for call in analyze.call_args_list)
+    assert [step.trials[0].status for step in steps] == ["oom", "oom", "low-ram"]
+    assert all(step.trials[1].status == "no-cuda" for step in steps)
+
+
+def test_without_cuda_measures_only_cpu() -> None:
+    sources = runner.inputs(1, 1)
+    with patch.object(runner, "measure", wraps=runner.measure) as measure:
+        cpu, cuda = runner.run_case(1, 1, None, sources=sources)
+    assert [call.args[2] for call in measure.call_args_list] == ["cpu"]
+    assert cpu.status == "ok" and cuda.status == "no-cuda"
+
+
+def test_worker_winners_and_validation(tmp_path: Path) -> None:
+    report = sample_report(True)
+    report.hardware.logical_cpus = 16
+    steps: list[WorkerStep] = []
+    for workers in worker_limits(16):
+        trials = [t.model_copy(deep=True) for t in report.trials if t.count == 128]
+        trials[0].times_s = [3.0, 3.0, 20.0] if workers == 4 else [4.0] * 3
+        trials[1].times_s = [2.0] * 3 if workers == 16 else [3.0] * 3
+        steps.append(WorkerStep(workers=workers, trials=trials))
+    report.scaling = steps
+    overview.save(tmp_path, report)
+    page = overview.build(tmp_path).read_text(encoding="utf-8")
+    assert "| 4 / 16 |" in page
+    assert "| 4 | 2560.0 | 2560.0 |" in page
+    assert "| 16 | 1920.0 | 3840.0 |" in page
+    for invalid in [[], steps[1:], steps[::-1], [steps[0], *steps]]:
+        with pytest.raises(ValidationError):
+            Report.model_validate(report.model_dump() | {"scaling": invalid})
+    steps[-1].trials[0].duration_s = 240
+    with pytest.raises(ValidationError, match="workload"):
+        Report.model_validate(report.model_dump())

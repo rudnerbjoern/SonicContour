@@ -137,16 +137,19 @@ class _Session:
         return json.dumps(data, allow_nan=False, separators=(",", ":")).encode()
 
     def review(
-        self, path: Path, settings: Settings, hysteresis: float | None, device: _Engine = "cpu"
+        self, path: Path, settings: Settings, hysteresis: float | None, device: Device = "cpu"
     ) -> dict[str, object]:
         started = time.perf_counter()
         with path.open("rb") as stream:
             digest = hashlib.file_digest(stream, "sha256").hexdigest()
-        source = (digest, path.name, device)
+        engine: _Engine = "cpu" if device == "cpu" else "cuda"
+        source = (digest, path.name, engine)
         reused = self._prepared is not None and self._source == source
         if not reused:
             peaks: list[float] = []
-            with accelerator(device, automatic=False) as compute:
+            with accelerator(device) as compute:
+                if device == "auto" and compute is None:
+                    raise DeviceError("CUDA is unavailable.")
                 self._prepared = prepare_snapshot(
                     path,
                     settings,
@@ -163,7 +166,7 @@ class _Session:
         self._hysteresis = 0.2 if hysteresis is None else hysteresis
         elapsed = time.perf_counter() - started
         data: dict[str, object] = {
-            "device": device,
+            "device": engine,
             "reused": reused,
             "track": track.model_dump(mode="json"),
             "summary": track.summary().model_dump(mode="json"),
@@ -216,10 +219,10 @@ class _Server(ThreadingHTTPServer):
         device: Device,
         benchmark: bool,
     ) -> bytes:
-        engine: _Engine = "cuda" if device == "cuda" else "cpu"
-        if engine == "cuda" or benchmark:
-            if self.device_status()["status"] != "ready":
-                raise DeviceError("CUDA is not ready.")
+        ready = (device != "cpu" or benchmark) and self.device_status()["status"] == "ready"
+        if (device == "cuda" or benchmark) and not ready:
+            raise DeviceError("CUDA is not ready.")
+        engine: _Engine = "cuda" if device != "cpu" and ready else "cpu"
         if benchmark:
             # Keep the previous snapshot intact if either run fails.
             cpu, gpu = _Session(), _Session()
@@ -228,7 +231,12 @@ class _Server(ThreadingHTTPServer):
             self.session, data = (gpu, second) if engine == "cuda" else (cpu, first)
             data["benchmark"] = {"cpu": first["seconds"], "cuda": second["seconds"]}
         else:
-            data = self.session.review(path, settings, hysteresis, engine)
+            try:
+                data = self.session.review(path, settings, hysteresis, device if ready else "cpu")
+            except DeviceError:
+                if device != "auto" or engine != "cuda":
+                    raise
+                data = self.session.review(path, settings, hysteresis, "cpu")
         return json.dumps(data, allow_nan=False, separators=(",", ":")).encode()
 
     def demo(self) -> bytes:

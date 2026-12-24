@@ -11,6 +11,7 @@ from pathlib import Path
 
 import soniccontour as sc
 from soniccontour._batch_resources import available_bytes
+from soniccontour._device import cuda_memory
 
 from .report import Hardware
 
@@ -80,7 +81,8 @@ def host() -> tuple[str, int | None, str]:
     return "", None, ""
 
 
-def detect() -> Hardware:
+def detect() -> tuple[Hardware, int | None]:
+    """Warm CUDA once and return the hardware and fixed pool budget in MiB."""
     cpu, total, display = host()
     profile = Hardware(
         os=label(platform.system() + " " + platform.release()) or "Unknown",
@@ -105,22 +107,22 @@ def detect() -> Hardware:
         profile.vram_mib = number(fields[1])
         profile.driver = label(fields[2]) or None
     if profile.cuda == "not-installed":
-        return profile
+        return profile, None
     try:
         if sc.warmup("cuda", idle_timeout_s=None):
             import cupy as cp  # pyright: ignore[reportMissingModuleSource]
 
-            from soniccontour import _cuda
-
+            total_bytes, pool_bytes = cuda_memory()
             props = cp.cuda.runtime.getDeviceProperties(0)
-            profile.gpu = label(_cuda.device_name()) or "CUDA GPU"
-            profile.vram_mib = cp.cuda.runtime.memGetInfo()[1] // MIB
+            name = props.get("name")
+            if isinstance(name, bytes):
+                profile.gpu = label(name.decode(errors="replace")) or "CUDA GPU"
+            profile.vram_mib = total_bytes // MIB
             major, minor = props.get("major"), props.get("minor")
             if isinstance(major, int) and isinstance(minor, int):
                 profile.compute = f"{major}.{minor}"
             profile.cuda = "ready"
+            return profile, pool_bytes // MIB
     except (ImportError, OSError, RuntimeError, ValueError, MemoryError):
         pass
-    finally:
-        sc.shutdown()
-    return profile
+    return profile, None

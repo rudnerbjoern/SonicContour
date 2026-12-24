@@ -46,7 +46,35 @@ def throughput(report: Report, count: int, duration: int, mode: Device) -> str:
     trial = next(
         t for t in report.trials if (t.count, t.duration_s, t.mode) == (count, duration, mode)
     )
-    return f"{count * 60 / trial.seconds:.1f}" if trial.seconds else trial.status
+    return rate(trial)
+
+
+def rate(trial: Trial) -> str:
+    return f"{trial.count * 60 / trial.seconds:.1f}" if trial.seconds else trial.status
+
+
+def fastest(report: Report, mode: Device) -> str:
+    times = [
+        (trial.seconds, step.workers)
+        for step in report.scaling
+        for trial in step.trials
+        if trial.mode == mode and trial.seconds is not None
+    ]
+    return str(min(times)[1]) if times else "—"
+
+
+def scaling_table(report: Report) -> list[str]:
+    return [
+        "Worker limits for 128 × 30 s, in inputs per minute. Higher is faster.",
+        "",
+        "| Workers | CPU | CUDA |",
+        "| ---: | ---: | ---: |",
+        *(
+            f"| {step.workers} | " + " | ".join(rate(t) for t in step.trials) + " |"
+            for step in report.scaling
+        ),
+        "",
+    ]
 
 
 def project_row(report: Report) -> str:
@@ -64,9 +92,9 @@ def project_row(report: Report) -> str:
         f"{hw.os} {hw.architecture}",
         report.soniccontour,
         *(throughput(report, 8, 240, m) for m in MODES),
-        throughput(report, 128, 30, "cpu"),
-        throughput(report, 128, 30, "cuda"),
+        *(throughput(report, 128, 30, m) for m in MODES),
         str(max(minutes)) if minutes else "—",
+        " / ".join(fastest(report, mode) for mode in MODES),
     ]
     return "| " + " | ".join(fields) + " |"
 
@@ -85,13 +113,14 @@ def render(reports: list[Report]) -> str:
     ordered = sorted(reports, key=lambda r: (r.hardware.cpu, r.hardware.gpu or "", filename(r)))
     lines.extend(
         [
-            "Inputs per minute for 8 × 240 s and 128 × 30 s. The last column shows the longest successful single CUDA input in minutes.",
+            "Inputs per minute for 8 × 240 s and 128 × 30 s. CUDA min is the longest successful single CUDA input in minutes.",
+            "Best workers gives the fastest measured limit per mode for 128 × 30 s.",
             "",
-            "| Processor | RAM | GPU | VRAM | OS | SonicContour | CPU 8 | Auto 8 | CUDA 8 | CPU 128 | CUDA 128 | CUDA min |",
-            "| --- | ---: | --- | ---: | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: |",
+            "| Processor | RAM | GPU | VRAM | OS | SonicContour | CPU 8 | CUDA 8 | CPU 128 | CUDA 128 | CUDA min | Best workers (CPU / CUDA) |",
+            "| --- | ---: | --- | ---: | --- | --- | ---: | ---: | ---: | ---: | ---: | --- |",
             *(project_row(report) for report in ordered),
             "",
-            "Median seconds per batch. A ≠ marks an output digest different from CPU. Auto allows CPU fallback.",
+            "Median seconds per batch. A ≠ marks an output digest different from CPU.",
             "",
         ]
     )
@@ -106,8 +135,8 @@ def render(reports: list[Report]) -> str:
                 f"Compute capability {hw.compute or '—'} · Peak RSS {report.peak_rss_mib or '—'} MiB · "
                 f"[Raw report](results/{filename(report)})",
                 "",
-                "| Inputs | Length (s) | CPU | Auto | CUDA | CUDA pool (MiB) |",
-                "| ---: | ---: | ---: | ---: | ---: | ---: |",
+                "| Inputs | Length (s) | CPU | CUDA | CUDA pool (MiB) |",
+                "| ---: | ---: | ---: | ---: | ---: |",
             ]
         )
         rows = {(t.count, t.duration_s, t.mode): t for t in report.trials}
@@ -119,6 +148,7 @@ def render(reports: list[Report]) -> str:
             pool = rows[n, s, "cuda"].pool_mib
             lines.append(f"| {n} | {s} | " + " | ".join(values) + f" | {pool or '—'} |")
         lines.append("")
+        lines.extend(scaling_table(report))
     return "\n".join(lines)
 
 

@@ -57,7 +57,7 @@ def test_complete_analysis(tmp_path: Path, rate: int, stereo: bool) -> None:
     sf.write(path, samples, rate, subtype="FLOAT")
     source = decoded(path)
     original = source.samples.copy()
-    expected = analyze(path, device="cpu")
+    expected = analyze(path)
     options = Settings(interval_s=0.25, bpm=110)
     changed = analyze(path, **options.model_dump())
     with patch.object(Path, "open", side_effect=AssertionError("unexpected file access")):
@@ -158,7 +158,7 @@ def test_release_on_interrupt_and_worker_failure() -> None:
 
 def test_auto_device_retry() -> None:
     source = PCMSource(tone(), 44100)
-    expected = analyze_pcm(source)
+    expected = analyze_pcm(source, device="cpu")
     with patch.object(batch, "accelerator") as accelerator:
         compute = accelerator.return_value.__enter__.return_value
         compute.side_effect = DeviceError("lost GPU")
@@ -185,9 +185,8 @@ def test_pcm_cuda(tmp_path: Path) -> None:
                 results = analyze_pcm_batch(
                     [source] * 2, workers=2, backend="process", device=device
                 )
-            reference = expected if device == "cuda" else analyze_pcm(source, device="cpu")
             for row in results:
-                assert row.track and row.track.to_json() == reference.to_json()
+                assert row.track and row.track.to_json() == expected.to_json()
     finally:
         shutdown()
 

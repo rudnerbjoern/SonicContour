@@ -7,7 +7,7 @@ from collections.abc import Iterator
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from types import SimpleNamespace
-from unittest.mock import Mock, call, patch
+from unittest.mock import Mock, patch
 
 import numpy as np
 import pytest
@@ -21,7 +21,11 @@ from soniccontour._device import accelerator
 def gpu() -> Iterator[Mock]:
     shutdown()
     factory = Mock()
-    factory.return_value.return_value = -12.0
+    factory.return_value.return_value = (
+        -12.0,
+        np.zeros((101, 257), dtype=np.float32),
+        np.zeros((6, 4097), dtype=np.float32),
+    )
     with (
         patch.dict(sys.modules, {"soniccontour._cuda": SimpleNamespace(Cuda=factory)}),
         patch("soniccontour._device.find_spec", return_value=True),
@@ -35,8 +39,9 @@ def gpu() -> Iterator[Mock]:
 def test_small_chunks_reuse_one_worker(gpu: Mock, tmp_path: Path) -> None:
     song = tmp_path / "synthetic.wav"
     sf.write(song, np.zeros(44100), 44100)
-    assert analyze_batch([song])[0].track
-    gpu.assert_not_called()
+    first = analyze_batch([song])[0].track
+    assert first and first.file.integrated_lufs == -12.0
+    gpu.assert_called_once()
     assert warmup(background=True, idle_timeout_s=None).result(timeout=5)
     assert warmup(idle_timeout_s=None)
     for _ in range(3):
@@ -45,14 +50,10 @@ def test_small_chunks_reuse_one_worker(gpu: Mock, tmp_path: Path) -> None:
     assert analyze_batch([song], device="cpu")[0].track
     assert analyze_batch([song], cache_dir=tmp_path / "cache")[0].track
     gpu.assert_called_once()
-    assert gpu.return_value.call_count == 3
-    assert all(c.kwargs["loudness_only"] for c in gpu.return_value.call_args_list)
+    assert gpu.return_value.call_count == 5
     assert warmup("cuda")
     assert warmup()
-    assert gpu.return_value.warmup.call_args_list == [
-        call(loudness_only=True),
-        call(loudness_only=False),
-    ]
+    gpu.return_value.warmup.assert_called_once_with()
     shutdown()
     shutdown()
     gpu.return_value.close.assert_called_once()
@@ -64,7 +65,7 @@ def test_background_and_shutdown(gpu: Mock) -> None:
     started = threading.Event()
     proceed = threading.Event()
 
-    def prime(*, loudness_only: bool) -> None:
+    def prime() -> None:
         started.set()
         assert proceed.wait(5)
 
@@ -87,7 +88,7 @@ def test_active_analysis_holds_worker(gpu: Mock) -> None:
     closed = threading.Event()
     gpu.return_value.close.side_effect = closed.set
     with ThreadPoolExecutor(1) as callers:
-        with accelerator("cuda", automatic=False) as compute:
+        with accelerator("cuda") as compute:
             assert compute
             done = callers.submit(shutdown)
             assert not closed.wait(0.05)

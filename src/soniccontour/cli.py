@@ -7,8 +7,8 @@ import sys
 from collections.abc import Callable
 from pathlib import Path
 
-from ._device import Device, accelerator
-from .analyzer import analyze_file
+from ._device import Device
+from .analyzer import analyze_path
 from .batch import BatchBackend, BatchResult, analyze_batch
 from .models import Model, Settings, Track, TrackSummary
 
@@ -161,10 +161,9 @@ def _payload(options: _Options) -> tuple[bytes, bool]:
             data = json.dumps(rows, ensure_ascii=False, indent=2, allow_nan=False)
         else:
             assert options.file is not None
-            with accelerator(options.device or "auto", automatic=False) as compute:
-                track = analyze_file(
-                    options.file, settings, options.cache_dir, parallel=True, compute=compute
-                )
+            track = analyze_path(
+                options.file, settings, options.cache_dir, options.device or "auto"
+            )
             data = _export(track, options, margin).model_dump_json(
                 indent=2, exclude_unset=not options.lighting
             )

@@ -30,9 +30,9 @@ With a [CUDA 13 compatible NVIDIA driver](performance.md#nvidia-cuda), run
 uv run --locked --extra cuda python -m examples.listen
 ```
 
-The room opens on **Auto (CPU)** while CUDA warms up in the background.
-Once the GPU name and **CUDA ready** appear, choose **CUDA** under
-**Analysis device** to analyze the current recording on the GPU. Choose
+The room opens on **Auto** and uses CPU while CUDA warms up in the background.
+Once **CUDA ready** appears, Auto uses CUDA on the next analysis and retries
+on CPU if the GPU fails. Choose **CUDA** to require GPU acceleration. Choose
 **CPU** to switch back. The room preserves your playback position and marks.
 If CUDA is unavailable, you can still use the CPU. Stop the server with
 Ctrl+C to release the GPU resources.
