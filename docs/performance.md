@@ -1,5 +1,8 @@
 # Faster offline analysis
 
+For a reproducible CPU and GPU comparison across computers, run the
+[hardware benchmark](benchmarks.md) and open the [results table](../benchmarks/README.md).
+
 Use a saved `Track` for playback. Prepare a recording once when adjusting detection
 settings, or enable a disk cache for repeated runs with the same options.
 
@@ -52,9 +55,17 @@ numerical operations run. Calls in one Python process share a GPU execution thre
 and a bounded memory pool. Prepared snapshots keep CPU features and require no live GPU
 for subsequent threshold changes.
 
-GPU use requires at least 1 GiB free at initialization. The CuPy memory pool
-uses at most two thirds of initially free memory, capped at 3.75 GiB. Driver
-and FFT allocations may need more. Long recordings can exceed this budget.
+Each CUDA worker checks free GPU memory at startup and requires at least
+1 GiB free. On Windows, when the NVIDIA Management Library is available,
+the worker uses the lower of CUDA's free memory and the driver's device-wide
+reading for the same GPU. Otherwise it uses CUDA's reading alone.
+
+The CuPy pool can grow to two thirds of that free memory. For example, a
+6 GiB card with 4.5 GiB free gets a 3 GiB pool limit. With 7.5 GiB free,
+the limit is 5 GiB. The remaining third leaves room for the desktop, other
+applications, the driver and FFT workspaces. This is a startup budget.
+Later allocations by other applications or long recordings can still exhaust
+memory. After `shutdown()` or idle expiry, the next worker checks again.
 Explicit CUDA mode reports initialization errors before processing and
 individual computation failures as file errors in batches.
 

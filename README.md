@@ -216,6 +216,7 @@ in the receiving application.
 ## Guides
 
 - [Batch processing, CUDA, caching and benchmarks][performance] · [Persistent CLI worker][worker]
+- [Compare hardware benchmarks][hardware-results] · [Run the same test on your computers][hardware-guide]
 - [Command line][cli] · [Python API][python-api] · [JSON fields][json] · [Schema][src-soniccontour-track.schema.json]
 - [djay Pro, OSC and lighting][djay-osc] · [Runnable examples][examples]
 - [Algorithms and limits][algorithms] · [Architecture][architecture] · [Acceptance tests][tests-readme]
@@ -243,6 +244,8 @@ SonicContour is licensed under the [GNU General Public License, version 3 only][
 [cli-lighting-export]: https://github.com/rudnerbjoern/SonicContour/blob/main/docs/cli.md#lighting-export
 [calibration]: https://github.com/rudnerbjoern/SonicContour/blob/main/docs/calibration.md
 [performance]: https://github.com/rudnerbjoern/SonicContour/blob/main/docs/performance.md
+[hardware-results]: https://github.com/rudnerbjoern/SonicContour/blob/main/benchmarks/README.md
+[hardware-guide]: https://github.com/rudnerbjoern/SonicContour/blob/main/docs/benchmarks.md
 [cli]: https://github.com/rudnerbjoern/SonicContour/blob/main/docs/cli.md
 [json]: https://github.com/rudnerbjoern/SonicContour/blob/main/docs/json.md
 [src-soniccontour-track.schema.json]: https://github.com/rudnerbjoern/SonicContour/blob/main/src/soniccontour/track.schema.json

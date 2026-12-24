@@ -2,6 +2,7 @@
 """Optional CuPy kernels for native loudness, resampling, spectra and local tempo."""
 
 import math
+import sys
 
 import cupy as cp  # pyright: ignore[reportMissingModuleSource]
 import cupyx.scipy.signal as signal  # pyright: ignore[reportMissingModuleSource]
@@ -9,9 +10,8 @@ import numpy as np
 import pyloudnorm as pyln
 
 from ._device import Output
+from ._gpu_memory import pool_limit, windows_free
 from .audio import CHROMA_FPS, FPS, RATE, AudioArray, FeatureArray
-
-_GIB = 1024**3
 
 
 def device_name() -> str:
@@ -70,11 +70,11 @@ class Cuda:
 
     def __init__(self) -> None:
         free, _ = cp.cuda.runtime.memGetInfo()
-        if free < _GIB:
-            raise RuntimeError("Less than 1 GiB of free GPU memory.")
+        # On Windows, CUDA can report more than the device-wide free VRAM.
+        driver_free = windows_free(cp.cuda.Device().pci_bus_id) if sys.platform == "win32" else None
+        limit = pool_limit(free, driver_free)
         self.pool = cp.cuda.MemoryPool()
-        # Leave headroom for driver and FFT workspaces outside the pool.
-        self.pool.set_limit(size=min(15 * _GIB // 4, free * 2 // 3))
+        self.pool.set_limit(size=limit)
         cp.fft.config.get_plan_cache().set_size(4)
 
     def close(self) -> None:

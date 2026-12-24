@@ -59,7 +59,7 @@ packages = ["src/soniccontour"]
 
 [tool.hatch.build.targets.sdist]
 include = [
-    "/src/soniccontour", "/examples", "/tests", "/typings", "/docs",
+    "/src/soniccontour", "/examples", "/tests", "/typings", "/docs", "/benchmarks/*.py",
     "/README.md", "/CHANGELOG.md", "/ROADMAP.md",
     "/CONTRIBUTING.md", "/SECURITY.md", "/LICENSE", "/pyproject.toml", "/uv.lock",
     "/.github/workflows/checks.yml", "/.pre-commit-config.yaml", "/.python-version",
@@ -69,6 +69,7 @@ exclude = ["**/__pycache__/**", "**/*.pyc", "**/*.mp3", "**/*.wav"]
 [tool.pyright]
 include = [
     "src/soniccontour",
+    "benchmarks",
     "examples/listen.py",
     "examples/generate_house.py",
     "examples/generate_demo.py",

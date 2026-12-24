@@ -25,6 +25,7 @@ class ndarray:
     def get(self) -> NDArray[np.float64] | NDArray[np.float32]: ...
 
 class _Pool:
+    def get_limit(self) -> int: ...
     def free_all_blocks(self) -> None: ...
     def malloc(self, size: int) -> object: ...
     def set_limit(self, *, size: int) -> None: ...
@@ -36,7 +37,11 @@ class _Runtime:
 class _Compiler:
     CompileException: type[Exception]
 
+class _Device:
+    pci_bus_id: str
+
 class _Cuda:
+    Device: type[_Device]
     compiler: _Compiler
     runtime: _Runtime
     MemoryPool: type[_Pool]
