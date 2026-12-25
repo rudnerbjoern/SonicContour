@@ -514,6 +514,71 @@
       "title": "FlowPoint",
       "type": "object"
     },
+    "Integrity": {
+      "additionalProperties": false,
+      "description": "Nonfatal source warnings attached to a usable analysis.\n\nExamples\n--------\n>>> if track.integrity:\n...     for issue in track.integrity.issues:\n...         print(issue.code, issue.time_s)",
+      "properties": {
+        "status": {
+          "const": "warning",
+          "title": "Status",
+          "type": "string"
+        },
+        "issues": {
+          "items": {
+            "$ref": "#/$defs/IntegrityIssue"
+          },
+          "minItems": 1,
+          "title": "Issues",
+          "type": "array"
+        }
+      },
+      "required": [
+        "status",
+        "issues"
+      ],
+      "title": "Integrity",
+      "type": "object"
+    },
+    "IntegrityIssue": {
+      "additionalProperties": false,
+      "description": "A gap between MP3 frames followed by a confirmed return to frame sync.\n\nAttributes\n----------\ntime_s : float\n    Approximate time from preceding MPEG frames in seconds, starting at zero.\nbyte_offset : int\n    Zero-based position of the expected header in the original file.\nskipped_bytes : int\n    Positive distance in bytes to the next confirmed frame.\nrecovered : bool\n    True when the scan found a new sequence of frames.",
+      "properties": {
+        "code": {
+          "const": "invalid_mpeg_header",
+          "title": "Code",
+          "type": "string"
+        },
+        "time_s": {
+          "minimum": 0,
+          "title": "Time S",
+          "type": "number"
+        },
+        "byte_offset": {
+          "minimum": 0,
+          "title": "Byte Offset",
+          "type": "integer"
+        },
+        "skipped_bytes": {
+          "exclusiveMinimum": 0,
+          "title": "Skipped Bytes",
+          "type": "integer"
+        },
+        "recovered": {
+          "const": true,
+          "title": "Recovered",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "code",
+        "time_s",
+        "byte_offset",
+        "skipped_bytes",
+        "recovered"
+      ],
+      "title": "IntegrityIssue",
+      "type": "object"
+    },
     "Key": {
       "additionalProperties": false,
       "description": "Global tonality, possible alternatives and sustained local keys.",
@@ -910,12 +975,23 @@
     }
   },
   "additionalProperties": false,
-  "description": "Self-contained, immutable analysis in source seconds.\n\nAttributes\n----------\nschema_version : str\n    Version of the JSON format, independent of the package version.\nfile : AudioFile\n    Descriptive metadata and original audio measurements.\nsettings : Settings\n    Parameters used for this analysis.\nbpm : Tempo\n    Overall tempo and stable sections.\nkey : Key\n    Overall tonality, alternatives and sustained local changes.\nenergy : Energy\n    Absolute and relative intensity, flow and transitions.",
+  "description": "Self-contained, immutable analysis in source seconds.\n\nAttributes\n----------\nschema_version : str\n    Version of the JSON format, independent of the package version.\nintegrity : Integrity or None\n    Recovered MP3 frame gaps, if detected. Absence does not certify the source.\nfile : AudioFile\n    Descriptive metadata and original audio measurements.\nsettings : Settings\n    Parameters used for this analysis.\nbpm : Tempo\n    Overall tempo and stable sections.\nkey : Key\n    Overall tonality, alternatives and sustained local changes.\nenergy : Energy\n    Absolute and relative intensity, flow and transitions.",
   "properties": {
     "schema_version": {
       "const": "1.0",
       "title": "Schema Version",
       "type": "string"
+    },
+    "integrity": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/Integrity"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
     },
     "file": {
       "$ref": "#/$defs/AudioFile"

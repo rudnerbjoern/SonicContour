@@ -11,8 +11,8 @@ from tempfile import NamedTemporaryFile
 
 from .models import Settings, Track
 
-# Bump for numerical or model changes between package releases.
-_ANALYSIS_REVISION = "4"
+# Increment once for the first result change after a release. Keep it until the next release.
+_ANALYSIS_REVISION = "5"
 
 
 @cache

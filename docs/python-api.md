@@ -125,10 +125,16 @@ for item in analyze_batch(paths, cache_dir=".music-cache"):
         continue
     entry = item.track.summary()
     print(item.path, entry.bpm, entry.key, entry.energy, entry.normalized_energy)
+    if entry.integrity:
+        for issue in entry.integrity.issues:
+            print(item.path, issue.code, issue.time_s, issue.skipped_bytes)
 ```
 
 The extension filter selects candidates. SonicContour checks the actual
 stream, so an unsupported codec such as Ogg Opus produces a per-file error.
+For a recovered MP3 frame gap, `item.error` stays `None` and
+`item.track.integrity` holds the [warning](json.md#integrity-warnings).
+Check for warnings separately from handling failed rows.
 
 Use `entry.model_dump()` to pass the fields to a database adapter.
 Keep `item.path` as the source identifier. For previously analyzed files,

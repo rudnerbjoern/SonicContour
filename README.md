@@ -59,7 +59,9 @@ the detected format, codec and bit depth when known.
 soniccontour "song.mp3" --summary
 ```
 
-A summary contains eight fields. The short timing example from
+A summary contains eight catalog fields. When the MP3 frame scan recovers
+after a gap, the summary also includes an [integrity warning][json-integrity].
+The short timing example from
 [Try it locally](#try-it-locally) produces values like these.
 
 ```json
@@ -230,6 +232,7 @@ SonicContour is licensed under the [GNU General Public License, version 3 only][
 [python-api]: https://github.com/rudnerbjoern/SonicContour/blob/main/docs/python-api.md
 [listening]: https://github.com/rudnerbjoern/SonicContour/blob/main/docs/listening.md
 [json-file]: https://github.com/rudnerbjoern/SonicContour/blob/main/docs/json.md#file
+[json-integrity]: https://github.com/rudnerbjoern/SonicContour/blob/main/docs/json.md#integrity-warnings
 [python-api-build-a-music-library]: https://github.com/rudnerbjoern/SonicContour/blob/main/docs/python-api.md#build-a-music-library
 [python-api-background-job]: https://github.com/rudnerbjoern/SonicContour/blob/main/docs/python-api.md#integrate-with-a-background-job
 [worker]: https://github.com/rudnerbjoern/SonicContour/blob/main/docs/worker.md

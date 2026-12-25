@@ -67,6 +67,8 @@ escape Windows paths. Send only trusted local requests. Each row has `path`,
 `track` and `error`. With `--summary`, a successful `track` contains the
 [eight catalog fields](json.md#track-summary). Check each row even when
 `ok` is true. An unreadable file has a null track and an error string.
+Recovered MP3 frame gaps appear in [`track.integrity`](json.md#integrity-warnings)
+alongside the analysis. Such rows keep `error: null`.
 
 ```jsonl
 {"id":"start","ok":true,"cuda":false}

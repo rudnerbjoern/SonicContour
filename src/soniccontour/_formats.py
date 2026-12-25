@@ -13,7 +13,7 @@ from mutagen.mp3 import MP3
 from mutagen.oggvorbis import OggVorbis
 from mutagen.wave import WAVE
 
-from .models import AudioFormat
+from .models import AudioFormat, Integrity
 
 _PCM_BITS = {
     "PCM_U8": 8,
@@ -43,6 +43,7 @@ class StreamInfo:
     bitrate_kbps: float | None
     title: str | None
     artist: str | None
+    integrity: Integrity | None = None
 
 
 @runtime_checkable
