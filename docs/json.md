@@ -33,6 +33,45 @@ All eight keys are present. Unavailable measurements are `null`.
 
 A summary preserves analysis precision. Use the complete `Track` JSON for
 playback queries, detailed transitions and optional lighting calculations.
+All three exports include the optional `integrity` field when present.
+
+## Integrity warnings
+
+When MP3 decoding succeeds, SonicContour checks frame boundaries in a second
+read of the compressed stream. A gap followed by two complete frames at the
+recording's sample rate produces a warning. A batch keeps the analysis in
+`track` and sets `error` to `null`. For example, inserting 13 bytes after
+50 frames of 128 kbit/s MPEG-1 Layer III at 48 kHz gives this field.
+
+```json
+{
+  "integrity": {
+    "status": "warning",
+    "issues": [
+      {
+        "code": "invalid_mpeg_header",
+        "time_s": 1.2,
+        "byte_offset": 19200,
+        "skipped_bytes": 13,
+        "recovered": true
+      }
+    ]
+  }
+}
+```
+
+Issues follow file order. `byte_offset` is the zero-based file position of
+the expected header. `skipped_bytes` counts bytes up to the recovered frame.
+`recovered` means the scanner found frame sync again. The file stays unchanged.
+`time_s` estimates the position from preceding frames, rounded to milliseconds.
+Encoder delay, padding and missing frames can shift it relative to a player.
+
+An absent field means no warning was recorded. This check covers internal
+gaps in standard bitrate-indexed MP3 streams, including variable bitrate.
+It cannot establish payload integrity, detect every truncated ending or
+verify decoded PCM. If the second read fails, confirmed warnings and the
+analysis remain available. Previously saved analyses load unchanged.
+Readers that reject unknown fields need the updated schema to accept warnings.
 Batch summaries use the same path and error handling as full analyses.
 
 ## Lighting format
@@ -68,6 +107,7 @@ sections describe the standard analysis.
 | Field | Contents |
 | --- | --- |
 | `schema_version` | `"1.0"` |
+| `integrity` | Optional [MP3 frame warnings](#integrity-warnings) |
 | `file` | Technical measurements and descriptive metadata |
 | `settings` | Effective [analysis settings](cli.md#settings) using Python keyword names |
 | `bpm` | Track tempo, quality and tempo sections |

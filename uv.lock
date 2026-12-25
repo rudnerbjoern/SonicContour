@@ -1331,7 +1331,7 @@ requires-dist = [
     { name = "cupy-cuda13x", extras = ["ctk"], marker = "extra == 'cuda'", specifier = ">=14.3,<15" },
     { name = "mutagen", specifier = ">=1.47" },
     { name = "numpy", specifier = ">=2.1" },
-    { name = "pydantic", specifier = ">=2.11,<3" },
+    { name = "pydantic", specifier = ">=2.12,<3" },
     { name = "pyloudnorm", specifier = ">=0.2" },
     { name = "scipy", specifier = ">=1.14" },
     { name = "soundfile", specifier = ">=0.13" },

@@ -64,6 +64,7 @@ Before drafting a commit message, inspect the exact staged diff for the authoriz
 
 ## Release preparation
 
+- Increment revision counters such as `_ANALYSIS_REVISION` at most once per release cycle, across all tasks, branches and PRs. Before changing a counter, compare the latest published release tag with the current branch, index and working tree. If it has already increased, reuse that value through release preparation.
 - Summarize pending changes by outcome in the first `## Unreleased` section of `CHANGELOG.md`. Before adding an entry, check for a related one and update it in place. Combine work across tasks, commits and PRs into one concise entry per topic, including test improvements. Omit intermediate steps and work logs. Keep past releases and roadmap milestones intact.
 - Use `uv run --locked python scripts/prepare_release.py X.Y.Z --dry-run` to rehearse a release from committed HEAD. Replace `X.Y.Z` with the requested package version. Uncommitted edits are outside the rehearsal.
 - For an authorized release PR, run `uv run --locked python scripts/prepare_release.py X.Y.Z` from an up-to-date `main`. This runs the checks itself, commits the tested release files on `release/X.Y.Z`, pushes the branch and opens the PR. Review the [release workflow](.github/workflows/release.yml) and [release helper](scripts/prepare_release.py) before any retry.

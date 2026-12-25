@@ -7,7 +7,7 @@ from typing import Annotated, Literal
 
 from pydantic import Field
 
-from .models import AudioFile, Key, Model, Seconds, Settings, Tempo, Track
+from .models import AudioFile, Key, Model, OptionalIntegrity, Seconds, Settings, Tempo, Track
 
 type Stage = Annotated[int, Field(ge=1, le=10)]
 type Percentage = Annotated[int, Field(ge=0, le=100)]
@@ -75,6 +75,7 @@ class LightingTrack(Model):
     """Saved lighting controls. Load an export with LightingTrack.model_validate_json."""
 
     format: Literal["soniccontour-lighting-v1"] = "soniccontour-lighting-v1"
+    integrity: OptionalIntegrity = None
     hysteresis: float = Field(ge=0, lt=0.5)
     file: AudioFile
     settings: Settings
@@ -275,6 +276,7 @@ def build_controls(track: Track, *, hysteresis: float) -> LightingTrack:
             )
         )
     return LightingTrack(
+        integrity=track.integrity,
         file=track.file,
         settings=track.settings,
         bpm=track.bpm,

@@ -54,6 +54,7 @@ All package modules live in [src/soniccontour](../src/soniccontour/).
 | `_device.py`, `_cuda.py`, `_device_pipe.py` | Select optional CUDA operations and serve worker requests on one reusable GPU thread per process |
 | `cache.py` | Verify content, settings and version and atomically store opt-in results |
 | `_formats.py` | Identify supported streams and read encoding details, titles and artists |
+| `_mp3.py` | Locate gaps between MP3 frames in a bounded second pass over the open file |
 | `audio.py` | Decode, measure original audio, resample and extract rhythmic features |
 | `tempo.py` | Estimate pulse and sustained tempo regions and supply local analysis periods |
 | `contours.py` | Track gradual tempo motion and summarize long energy rises and falls |
@@ -72,7 +73,10 @@ Pydantic models define the public data contract. The wheel includes a [schema](.
 ## Catalog and optional views
 
 The Python API, CLI and listening room use `Track.summary()` for the
-[same eight fields](json.md#track-summary). Batch mode preserves each path
+[same eight fields](json.md#track-summary) and any integrity warnings.
+The scanner tracks offsets per input, independently of decoder diagnostics
+on shared stderr. Snapshots and cached tracks preserve warnings.
+Batch mode preserves each path
 and error separately. Cached full results work for all output modes.
 The listening room initially requests only analysis data. Its optional
 lighting and A/B views can request held levels from the current snapshot.

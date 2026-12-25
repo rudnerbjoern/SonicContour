@@ -3,6 +3,7 @@
 
 import math
 from collections.abc import Iterator
+from dataclasses import replace
 from pathlib import Path
 
 import numpy as np
@@ -12,6 +13,7 @@ from numpy.typing import NDArray
 from scipy import fft, ndimage, signal
 
 from ._formats import StreamInfo, stream_info
+from ._mp3 import inspect_mp3
 from .models import AudioFile
 
 # All music features use a shared working rate and a 10 ms rhythm grid.
@@ -63,10 +65,13 @@ def read_audio(path: Path) -> tuple[AudioFile, AudioArray]:
 
 def decode(path: Path) -> tuple[AudioArray, int, float, StreamInfo]:
     """Read the native channels once and measure their joint RMS."""
-    with path.open("rb") as stream, sf.SoundFile(stream) as audio:
-        info = stream_info(path, audio)
-        rate = audio.samplerate
-        data = audio.read(dtype="float32", always_2d=True)
+    with path.open("rb") as stream:
+        with sf.SoundFile(stream) as audio:
+            info = stream_info(path, audio)
+            rate = audio.samplerate
+            data = audio.read(dtype="float32", always_2d=True)
+        if info.format == "MP3":
+            info = replace(info, integrity=inspect_mp3(stream, rate))
     return data, rate, native_rms(data, path.name), info
 
 

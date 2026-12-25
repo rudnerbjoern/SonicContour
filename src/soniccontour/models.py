@@ -315,6 +315,45 @@ def _current[T: (TempoSection, KeySection)](sections: tuple[T, ...], t: float) -
     return sections[max(0, index - 1)]
 
 
+class IntegrityIssue(Model):
+    """A gap between MP3 frames followed by a confirmed return to frame sync.
+
+    Attributes
+    ----------
+    time_s : float
+        Approximate time from preceding MPEG frames in seconds, starting at zero.
+    byte_offset : int
+        Zero-based position of the expected header in the original file.
+    skipped_bytes : int
+        Positive distance in bytes to the next confirmed frame.
+    recovered : bool
+        True when the scan found a new sequence of frames.
+    """
+
+    code: Literal["invalid_mpeg_header"]
+    time_s: Seconds
+    byte_offset: int = Field(ge=0)
+    skipped_bytes: int = Field(gt=0)
+    recovered: Literal[True]
+
+
+class Integrity(Model):
+    """Nonfatal source warnings attached to a usable analysis.
+
+    Examples
+    --------
+    >>> if track.integrity:
+    ...     for issue in track.integrity.issues:
+    ...         print(issue.code, issue.time_s)
+    """
+
+    status: Literal["warning"]
+    issues: tuple[IntegrityIssue, ...] = Field(min_length=1)
+
+
+OptionalIntegrity = Annotated[Integrity | None, Field(exclude_if=lambda value: value is None)]
+
+
 class TrackSummary(Model):
     """Compact catalog entry with main BPM, key, energy, duration and loudness.
 
@@ -330,6 +369,7 @@ class TrackSummary(Model):
     peak_energy: Level | None
     duration_s: Seconds
     lufs: float | None
+    integrity: OptionalIntegrity = None
 
 
 class Track(Model):
@@ -339,6 +379,8 @@ class Track(Model):
     ----------
     schema_version : str
         Version of the JSON format, independent of the package version.
+    integrity : Integrity or None
+        Recovered MP3 frame gaps, if detected. Absence does not certify the source.
     file : AudioFile
         Descriptive metadata and original audio measurements.
     settings : Settings
@@ -352,6 +394,7 @@ class Track(Model):
     """
 
     schema_version: Literal["1.0"]
+    integrity: OptionalIntegrity = None
     file: AudioFile
     settings: Settings
     bpm: Tempo
@@ -385,6 +428,7 @@ class Track(Model):
         >>> print(entry.bpm, entry.key, entry.energy)
         """
         return TrackSummary(
+            integrity=self.integrity,
             bpm=self.bpm.main if self.bpm.main is not None else self.bpm.average,
             key=self.key.name,
             camelot=self.key.camelot,

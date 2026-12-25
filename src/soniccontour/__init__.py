@@ -7,7 +7,18 @@ from ._device import shutdown, warmup
 from .analyzer import PreparedTrack, analyze, analyze_pcm, prepare, prepare_pcm
 from .batch import BatchResult, analyze_batch, analyze_pcm_batch
 from .lighting import lighting
-from .models import Change, EnergyTrend, Settings, State, TempoPoint, TempoRamp, Track, TrackSummary
+from .models import (
+    Change,
+    EnergyTrend,
+    Integrity,
+    IntegrityIssue,
+    Settings,
+    State,
+    TempoPoint,
+    TempoRamp,
+    Track,
+    TrackSummary,
+)
 from .pcm import PCMSource
 
 if TYPE_CHECKING:
@@ -34,6 +45,8 @@ __all__ = [
     "analyze_batch",
     "Change",
     "EnergyTrend",
+    "Integrity",
+    "IntegrityIssue",
     "LightingTrend",
     "TempoPoint",
     "TempoRamp",

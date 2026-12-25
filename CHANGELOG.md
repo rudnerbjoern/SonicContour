@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Keep usable MP3 analyses in batches and report recovered frame gaps in `track.integrity`. Full results, summaries, lighting exports and cached results carry the same warnings. Tests cover mixed batches, worker replies and saved results. Requires Pydantic 2.12 or later within v2.
 - Auto now tries the same CUDA operations as explicit GPU mode for single inputs and batches, including decoded PCM. It falls back to CPU if CUDA is unavailable or fails. Tests cover GPU equivalence, CPU retry and cache separation.
 - Size the CUDA memory pool from free GPU memory at startup, leaving at least one third outside the pool. Windows also checks device-wide availability when supported. Tests cover smaller GPUs and missing driver information.
 - Compare computers with one PCM benchmark covering up to 128 inputs per batch and four-hour CUDA inputs. The benchmark compares worker limits on identical inputs and reports the fastest tested limit per mode. Tests check repeatability, resource limits and report validation.

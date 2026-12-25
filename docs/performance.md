@@ -198,8 +198,12 @@ Writes use a temporary file in the same directory and atomic replacement.
 Concurrent misses may compute twice. A failed cache write leaves the analysis
 usable. Avoid editing a recording during analysis. Old entries remain until
 you delete them. To clear space, remove the generated `.cache` files when idle.
-Increment `_ANALYSIS_REVISION` in `cache.py` for changes affecting results between
-package releases.
+
+Increment `_ANALYSIS_REVISION` in `cache.py` by one for the first change that
+affects cached results after a release. Compare with the last published tag.
+All further changes for the same release share that revision across branches
+and pull requests. Leave it unchanged if no results change. Use a fresh cache
+directory when comparing development builds that share a revision.
 
 ## Analyze multiple files
 

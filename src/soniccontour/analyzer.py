@@ -12,7 +12,7 @@ from typing import TYPE_CHECKING
 
 from ._device import Compute, Device, DeviceError, accelerator
 from .cache import CacheEntry
-from .models import AudioFile, Key, Settings, Tempo, Track
+from .models import AudioFile, Integrity, Key, Settings, Tempo, Track
 from .pcm import PCMSource, metadata_for, require_pcm, sample_view, shared_offset
 
 # Cache hits and playback work without importing the numerical stack.
@@ -73,6 +73,7 @@ class PreparedTrack:
     _settings: Settings
     _tempo: Tempo
     _windows: EnergyWindows
+    _integrity: Integrity | None
 
     def analyze(self, settings: Settings | None = None) -> Track:
         """Apply detection settings to a snapshot without file access.
@@ -118,6 +119,7 @@ class PreparedTrack:
             else None
         )
         return Track(
+            integrity=self._integrity,
             schema_version="1.0",
             file=self._file,
             settings=options,
@@ -198,7 +200,7 @@ def _snapshot(
     if on_audio:
         on_audio(data)
     bpm, windows = features.timing(info, settings, compute)
-    return PreparedTrack(info, features, settings, bpm, windows)
+    return PreparedTrack(info, features, settings, bpm, windows, stream.integrity)
 
 
 def prepare(

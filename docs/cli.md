@@ -17,6 +17,9 @@ soniccontour --summary --schema
 Use `--summary` for [eight catalog fields](json.md#track-summary) per song.
 Batch output retains `path`, `track` and `error` for each input. A failed
 analysis leaves `track` null. The schema describes one successful summary.
+An MP3 with a recovered frame gap keeps its result with `error: null`.
+Read [`track.integrity`](json.md#integrity-warnings) in full, summary and
+lighting rows. Warnings alone leave the exit status at zero.
 The flag selects a smaller output from the same analysis and cache.
 Omit it to keep all changes and time positions. Choose only one of
 `--summary` and `--lighting`.
