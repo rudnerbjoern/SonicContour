@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-only
-"""SonicContour CPU adapter. Only PCM crosses the estimation boundary."""
+"""SonicContour adapter. Only PCM crosses the estimation boundary."""
 
 from itertools import pairwise
 from math import ceil
@@ -138,8 +138,8 @@ class Prediction(Record):
         return self
 
 
-def estimate(source: PCMSource) -> Prediction:
-    track = analyze_pcm(source, device="cpu")
+def estimate(source: PCMSource, device: Literal["cpu", "cuda"] = "cpu") -> Prediction:
+    track = analyze_pcm(source, device=device)
     tempo = track.bpm
     catalog = track.summary().bpm
     duration = len(source.samples) / source.sample_rate_hz

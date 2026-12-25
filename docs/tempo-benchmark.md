@@ -1,4 +1,4 @@
-# Evaluate tempo on the CPU
+# Evaluate tempo estimates
 
 From the repository root, synchronize the locked development environment with
 `uv sync --locked`. The two suites run offline once the environment is ready.
@@ -17,8 +17,9 @@ Each run creates a new UTC-stamped directory under
 | `items.json` | One reference and prediction per input, failure or exclusion codes, matched and unmatched events, generator recipes, versions, settings and identities |
 | `aggregates.json` | Overall and common-range scores, genre means and breakdowns by corpus, split, genre, BPM band, stability, transition type and reference status |
 | `runtime.json` | Machine details, UTC start and per-ID preparation and analysis times in seconds |
+| `diagnostics.json` | Catalog misses, alternative matches, periodicity bins, event recall by direction, duration, magnitude and tempo band, and signed offsets for missed changes |
 
-Compare the first three files byte for byte on repeated runs with the same
+Compare all except `runtime.json` byte for byte on repeated runs with the same
 code, checkout state and environment. The reports include Git HEAD, a dirty
 flag and SHA-256 digests of the Python sources, validated annotations and
 decoded float32 sample bytes. Read the input digest with its channel count
@@ -54,7 +55,7 @@ uv run --locked python -m benchmarks.tempo --suite synthetic --estimator all
 
 With `all`, the runner decodes or generates each input once and passes the
 same PCM to each adapter in turn. Open the comparison's `report.md` and
-the four files in each named subdirectory. Verify identical ordered item
+the files in each named subdirectory. Verify identical ordered item
 IDs, sample rates, channels, PCM and annotation hashes across methods.
 Compare deterministic files across repeats, including the root report.
 For independent smoke checks against direct Essentia calls, set
@@ -257,5 +258,193 @@ reference. Items without a primary have their own group.
   only inside exhaustive regions. Others remain unverified. A mistimed ramp
   can cause both a miss and an extra detection. The eligibility breakdown
   checks 5% change and eight seconds on each side of a step, allowing
-  symmetric returns. Ramps require 15 seconds of motion and a 30-second
-  recording. These labels describe timing and magnitude gates only.
+  symmetric returns. Eligible ramps require 15 seconds of motion and a 30-second
+  recording for this breakdown. These historical labels stay fixed across
+  estimators and changes to [automatic detection](algorithms.md#tempo).
+
+## Diagnose known errors
+
+The synthetic and labeled suites keep the original primary score. For each
+catalog miss inspect the two rescue flags in `diagnostics.json`. A null
+flag means the primary passed that test. A false flag only describes
+exported alternatives. It cannot establish which candidates were tested
+internally. The five SonicContour periodicity bins are lower-inclusive,
+with 1 in the last bin. Ambiguity counts independently ambiguous labels
+among all scored items. Accuracy and half/double rates use clear steady
+items. Low-score review takes the first 5%, 10% and 20% of scored clear
+steady items, rounding up and breaking ties by ascending ID. Error capture
+uses only misses in that pool. Failures and absent scores remain separate.
+
+Track durations use cutoffs of 30 and 60 seconds. Event groups use the
+annotated step hold or ramp duration (8 and 15 seconds), the absolute
+percentage change from the incoming pulse (5 and 10%) and each endpoint's
+tempo band. A symmetric return can therefore be eligible below 5%.
+Assignment precedes grouping at every tolerance. For diagnosis only,
+remaining same-direction detections of the same kind are paired with
+misses once across the whole track at the primary tolerance. Signed
+offsets are observed minus scheduled seconds. Check both endpoints.
+
+## Explore a development directory
+
+Use an authorized directory or a Windows UNC share. One music library can
+contain both development and reserved tracks. Use a private selection file
+to limit the run to development tracks before opening audio. No annotations
+or copies of the recordings are needed.
+
+On Windows, pass the UNC root directly in PowerShell. For example, with
+`{"Dance/track.wav": null}` in `.local-work/pilot.json`, this command
+selects only that recording, relative to the library root.
+
+```powershell
+uv run --locked python -m benchmarks.tempo --suite library --root '\\server\share\Music' --families .local-work/pilot.json --seed 42 --estimator all
+```
+
+Use the same root and selection file for transformations or device
+comparisons. The Windows process reads the input. The optional WSL worker
+receives samples through a pipe and needs no access to the share. Keep
+reports and the private file map in the local checkout. Use one canonical
+path for each library across runs. Drive letters, server aliases and UNC
+names can refer to the same storage under different reservation identities.
+Device namespaces and absolute paths inside a selection file are rejected.
+
+For a directory containing development recordings only, a bounded or
+complete scan can omit the selection file. A limit alone does not protect
+reserved tracks.
+
+```sh
+uv run --locked python -m benchmarks.tempo --suite library --root "path/to/development-only-audio" --limit 50 --seed 42 --estimator all
+uv run --locked python -m benchmarks.tempo --suite library --root "path/to/development-only-audio" --estimator all
+```
+
+The root is mandatory for `library`. Repeat `--exclude PATH` for directories
+or files to skip before descent. Relative command-line paths start at the
+working directory. Use canonical paths and an immutable tree. Links,
+junctions, reparse points and multiply linked files are skipped. Discovery
+recognizes WAV, AIFF, FLAC, MP3 and Ogg Vorbis extensions. The pilot takes
+the lowest seeded SHA-256 ranks of opaque relative-path IDs before decoding.
+The limit counts candidates, including duplicates and unreadable files.
+The runner retains one recording's PCM at a time, keeping small comparison
+records and identities across the scan. Duplicate decoded samples with
+identical rate and channel count count once. Inspect warning codes on
+usable audio and separate counts for unreadable files, inaccessible paths
+and empty scans. No available development root means no real-audio result.
+
+### Optional private selection
+
+For an existing family assignment use `--families PATH` with a private JSON
+object mapping relative paths under the root to opaque recording families.
+Only listed files are considered. For example, two versions of one recording
+can share `"f1"`. Use null for uncertain identity. Unknown families,
+including all files discovered without a map, are exploratory. Keep them
+out of subsequent evaluation until independent family review. Paths and
+byte identity cannot distinguish remasters, edits or related excerpts.
+
+For an unsplit source with known families, add `--reserve 20 --freeze study`
+to reserve the first 20% of distinct known families in seeded hash order,
+rounded up, before accessing recordings. Keep the resulting
+`reservation-*.private.json` in the output parent across runs. Reuse the
+same root, map bytes, name, percentage and seed in every suite. The runner
+rejects conflicting or missing reservations on overlapping roots. The
+reservation file contains only private assignment information. Keep the
+curated mapping and source tree unchanged and do not run concurrent splits.
+
+Alternatively add `--registry PATH` for the [split registry](tempo-datasets.md).
+In that mode the map values must be registry **item** IDs. The registry
+supplies the families. Use a curator-verified path mapping because a
+digest alone cannot select files before access. Holdout assignments are
+filtered before path inspection. Both file and decoded digests are checked
+on the selected development inputs. Never supply the sealed manifest.
+
+### Agreement and blind review
+
+`items/` contains predictions by anonymous ID. `agreement.json` ranks
+recordings by number of review reasons, with ties by ID. `summary.json`
+and `report.md` summarize the run. Only `lookup.private.json` connects IDs
+to paths. Optional `--tags` saves numeric BPM tags separately in
+`bpm-tags.private.json`. Tags never participate in estimation or voting.
+All outputs stay private. No source file or tag is written.
+
+Pair coverage uses all distinct decoded inputs. The agreement denominator
+is valid pairs only. Ratios compare the second method to the first within
+4%. Values outside the nominal search remain visible. Each estimator
+votes once. The full span of a group must be at most 0.5 BPM. Equal
+largest groups remain unresolved and only five matching votes are
+unanimous. A SonicContour alternative must fit every member of a unique
+largest cluster of at least three **other** methods. High periodicity
+starts at 0.8. Fewer than three votes signal insufficient evidence.
+
+Use `blind.json` with the private lookup alone. Controls are drawn first
+from up to ten seeded families regardless of agreement, followed by up
+to ten half/double conflicts and ten other disagreements beyond 4%.
+No family repeats. The blind order uses a separate seeded ranking.
+Inspect group membership, unanimous controls and shortfalls in the summary
+only after blind review. Disagreements are review leads. No vote provides
+a timing label or an accuracy estimate.
+
+## Check controlled transformations
+
+```sh
+uv run --locked python -m benchmarks.tempo --suite metamorphic --estimator all --seed 42
+uv run --locked python -m benchmarks.tempo --suite metamorphic --root "path/to/development-only-audio" --limit 3 --seed 42 --estimator all
+```
+
+Without a root the source is generated stereo percussion at 12 kHz.
+The default takes three seeded inputs from seven 60-second clocks.
+Use `--limit 7` for all. With a root the same library selection rules
+apply, with a default limit of three. Each variant is transient and all
+methods receive the same samples. Inspect identity first. The other tests
+apply −6 dB, polyphase resampling to 16 kHz (24 kHz from 16 kHz), an
+arithmetic mono mix, first and last equal excerpts of up to 20 seconds
+each on recordings of at least 20 seconds, and speed factors 1.05 and
+0.90. Mono is skipped on single-channel inputs. Flag mono power below
+2% of stereo mean power and channel power ratios above four separately.
+
+Speed is source seconds per output second. At 44 seconds or longer,
+insert a 1.10 speed step at 10 s returning at 30 s, or ramp linearly
+from 1 to 1.15 or 0.85 over that same interval, holding the final speed.
+Integrate speed from zero to output time for the source position. Round
+the output length to the nearest frame. Interpolate linearly between
+adjacent input samples, clamping at the edges. This speed test changes
+pitch and can alias. Duration-preserving resampling instead filters both
+channels on a shared grid, rounding the length up to a whole frame.
+
+At each overlapping half-second output point, compare with the same
+method's native or tick-derived source rate at the mapped time multiplied
+by instantaneous speed. Global-only outputs have no local comparison.
+Variable speeds have no single catalog target. Inspect signed boundary
+shifts within four seconds by type and direction, alongside unmatched
+events and original predictions. Existing changes, local coverage below
+80% or a local spread above 4% of the minimum flag inconclusive responses
+to excerpts or imposed changes. Summary means include these diagnostics.
+Use only independently scheduled events for recall and false alarms.
+A consistent response can still be at half tempo.
+
+## Compare devices and runtime
+
+```sh
+uv run --locked --extra cuda python -m benchmarks.tempo --suite synthetic --device compare --repeat 3
+uv run --locked --extra cuda python -m benchmarks.tempo --suite smoke --device cuda
+uv run --locked --extra cuda python -m benchmarks.tempo --suite library --root "path/to/development-only-audio" --limit 50 --seed 42 --device compare
+```
+
+Run serially on an idle host. Explicit device trials use SonicContour
+alone. The synthetic comparison includes the complete suite and 240- and
+600-second stereo pulse trains. The first call per device in a fresh
+process measures cold analysis, excluding interpreter and fixture setup.
+Each item then has three warmed calls by default. The probe counts
+completed CUDA operations and synchronizes the device on the worker
+thread. CPU-only paths, unavailable CUDA and failed calls do not enter
+paired results. Inspect `items/` for numerical differences, known/unknown
+switches, metrical changes, ordered alternatives and event shifts.
+Decision flags use changes over 0.5 BPM or two seconds. Event assignment
+allows up to four seconds per endpoint to expose larger shifts.
+
+`runtime.json` contains raw warm trials, median, P95, throughput in audio
+seconds per wall second, process peak RSS and maximum observed reserved
+CUDA pool bytes after operations. The latter excludes non-pool allocations
+and can miss transient peaks. File decoding, transforms and report writing
+are separate from full analysis. An isolated SonicContour tempo cost is
+unavailable. On external CPU runs, transfer and conversion include pipe
+communication and result handling after subtracting downmix/resampling
+and worker computation. Pure WSL transport is unavailable. Exclude runtime
+files from deterministic comparisons.

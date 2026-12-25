@@ -24,7 +24,7 @@ with Path("analysis.json").open("x", encoding="utf-8") as output:
     output.write(track.to_json(indent=2))
 ```
 
-`analyze(path, *, interval_s=1.0, min_change=1.0, min_beats=2.0, persistent_beats=8.0, tempo_percent=5.0, tempo_seconds=8.0, bpm=None, bpm_range=None, cache_dir=None, device="auto") -> Track` accepts a string or a path-like object yielding a string. All other arguments are keyword-only. You can pass them directly or unpack a validated `Settings` object as above. See the [settings table](cli.md#settings) for ranges and units.
+`analyze(path, *, interval_s=1.0, min_change=1.0, min_beats=2.0, persistent_beats=8.0, tempo_percent=None, tempo_seconds=None, bpm=None, bpm_range=None, cache_dir=None, device="auto") -> Track` accepts a string or a path-like object yielding a string. All other arguments are keyword-only. You can pass them directly or unpack a validated `Settings` object as above. See the [settings table](cli.md#settings) for ranges and units.
 
 The analysis reads a local [audio file](../README.md#supported-audio), leaves it unchanged and returns an immutable result. Invalid settings, invalid paths and unreadable audio can raise `ValueError`. Saving JSON is a separate operation. Opening a file in exclusive creation mode (`"x"`) protects existing output and raises `FileExistsError` on a name collision.
 
@@ -221,7 +221,9 @@ A range leaves tempo changes enabled and may yield a candidate outside the range
 
 ### Follow a changing tempo
 
-`track.bpm.main` gives the main pulse. For tracks with continuous ramps this is the BPM of the longest stable section. `track.bpm.average` includes the time spent accelerating and slowing down. For earlier saved results use `track.bpm.main or track.bpm.average`. Either estimate can be unknown.
+Both step thresholds now default to `None` for [automatic selection](algorithms.md#isolated-pulses-and-tempo-changes). Pass `tempo_percent=5.0, tempo_seconds=8.0` for the previous fixed limits. Setting only one leaves the other automatic.
+
+`track.bpm.main` gives the main pulse. For tracks with steps or continuous ramps this is the BPM of the longest stable section. `track.bpm.average` includes the time spent accelerating and slowing down. For earlier saved results use `track.bpm.main or track.bpm.average`. Either estimate can be unknown.
 
 ```python
 for ramp in track.bpm.ramps:

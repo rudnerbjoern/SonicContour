@@ -9,6 +9,7 @@ from pydantic import Field, model_validator
 
 from .annotations import Manifest, Record
 from .baseline import Capabilities, Method, capabilities
+from .diagnostics import band
 from .metrics import Rate, Row, Summary, summarize
 
 
@@ -58,16 +59,6 @@ class Aggregates(Record):
     equal_genre: dict[str, GenreMean]
 
 
-def _band(r: Row) -> str:
-    bpm = r.reference.primary
-    if not bpm:
-        return "unspecified"
-    for cutoff, band in ((65, "below-65"), (100, "65-100"), (140, "100-140"), (196, "140-196")):
-        if bpm < cutoff:
-            return band
-    return "196-plus"
-
-
 def _common(r: Row) -> bool:
     ref = r.reference
     rates = [p.bpm for s in ref.spans for p in s.knots()]
@@ -97,7 +88,15 @@ def aggregate(rows: tuple[Row, ...]) -> Aggregates:
             ("corpus", ref.provenance),
             ("split", ref.split),
             ("genre", ref.genre),
-            ("band", _band(row)),
+            ("band", band(ref.primary)),
+            (
+                "duration",
+                "below-30s"
+                if ref.duration_s < 30
+                else "30-60s"
+                if ref.duration_s < 60
+                else "60s-plus",
+            ),
             ("stability", ref.stability),
             ("transition", transitions),
             ("status", ref.status),

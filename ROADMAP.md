@@ -17,9 +17,10 @@ Keep tuning tracks separate from evaluation tracks.
 - Compare short changes, ramp timing and half-time or double-time errors
   on those recordings where the estimators support each task.
 - Report exact key matches and common confusions by genre.
-- Assess how reliably quality scores flag ambiguous tempo and key estimates.
-- Check whether CPU and CUDA rounding differences affect reported tempo,
-  key or transition times.
+- Assess how reliably quality scores flag ambiguous tempo and key estimates
+  on independently labeled recordings.
+- Check CPU and CUDA agreement on key and energy transitions and evaluate
+  tempo differences on independently labeled recordings.
 - Use [blind listening feedback](docs/calibration.md) to refine energy rankings
   and peak selection across genres and mastering levels.
 

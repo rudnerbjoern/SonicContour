@@ -57,7 +57,7 @@ class _Features:
 
 def _tempo_options(
     settings: Settings,
-) -> tuple[float, float, float | None, tuple[float, float] | None]:
+) -> tuple[float | None, float | None, float | None, tuple[float, float] | None]:
     return settings.tempo_percent, settings.tempo_seconds, settings.bpm, settings.bpm_range
 
 
@@ -249,8 +249,8 @@ def analyze(
     min_change: float = 1.0,
     min_beats: float = 2.0,
     persistent_beats: float = 8.0,
-    tempo_percent: float = 5.0,
-    tempo_seconds: float = 8.0,
+    tempo_percent: float | None = None,
+    tempo_seconds: float | None = None,
     bpm: float | None = None,
     bpm_range: tuple[float, float] | None = None,
     cache_dir: str | PathLike[str] | None = None,
@@ -270,10 +270,10 @@ def analyze(
         Minimum positive effect duration in local beats.
     persistent_beats : float, default 8
         Sustained effect threshold in beats, at least min_beats.
-    tempo_percent : float, default 5
-        Minimum positive deviation from the stable tempo in percent.
-    tempo_seconds : float, default 8
-        Minimum positive duration of the new tempo in seconds.
+    tempo_percent : float or None, default None
+        Minimum deviation in percent. Automatic uses 2.5 for fitted pulses and 5 otherwise.
+    tempo_seconds : float or None, default None
+        Minimum hold in seconds. Automatic uses 3 for fitted pulses and 8 otherwise.
     bpm : float or None
         Use a fixed tempo (30–300 BPM) instead of detecting tempo regions.
     bpm_range : tuple of float or None

@@ -116,7 +116,11 @@ def test_demo_generation(tmp_path: Path, demo_track: Track) -> None:
     assert track.file.artist == demo_track.file.artist
     assert track.file.title == demo_track.file.title
     assert track.bpm.average == demo_track.bpm.average
-    assert track.settings == demo_track.settings
+    assert track.settings.tempo_seconds is track.settings.tempo_percent is None
+    assert (
+        track.settings.model_copy(update={"tempo_seconds": 8.0, "tempo_percent": 5.0})
+        == demo_track.settings
+    )
     assert [event.direction for event in track.energy.changes] == ["down", "up"]
     # Allow 0.25 s for step timing across platform codecs.
     for event, reference in zip(track.energy.changes, demo_track.energy.changes, strict=True):

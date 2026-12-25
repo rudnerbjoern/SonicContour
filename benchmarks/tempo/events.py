@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-only
 """Assign native detections once, before stratifying by eligibility."""
 
+from decimal import Decimal
 from itertools import pairwise
 from typing import Literal
 
@@ -35,15 +36,19 @@ class Event(Record):
             return None
         if self.before == self.after or other.before == other.after:
             return None
-        start = abs(self.start - other.start)
+        start = abs(seconds_delta(self.start, other.start))
         if start > limit:
             return None
         if self.kind == "step":
             return start
         if self.end is None or other.end is None:
             return None
-        end = abs(self.end - other.end)
+        end = abs(seconds_delta(self.end, other.end))
         return start + end if end <= limit else None
+
+
+def seconds_delta(a: float, b: float) -> float:
+    return float(Decimal(str(a)) - Decimal(str(b)))
 
 
 def _eligibility(short: bool, small: bool) -> Eligibility:

@@ -19,6 +19,7 @@ from soniccontour import PCMSource, Settings
 from .annotations import Label, Manifest, Record, Reference, Seconds
 from .baseline import METHODS, Failure, Method, Prediction, capabilities, estimate
 from .dataset import Assignment, load_development
+from .diagnostics import details, diagnose
 from .ellis import ellis
 from .external import PINS, external, worker
 from .metrics import Errors, Row, errors, evaluate
@@ -36,6 +37,7 @@ class Timing(Record):
     analysis_s: Seconds | None
     resample_s: Seconds | None = None
     reference_s: Seconds | None = None
+    transfer_and_conversion_s: Seconds | None = None
 
 
 class Runtime(Record):
@@ -55,7 +57,7 @@ def _digest(record: Record) -> str:
     return hashlib.sha256(record.model_dump_json().encode()).hexdigest()
 
 
-def _checkout() -> tuple[str, bool | None, str]:
+def checkout() -> tuple[str, bool | None, str]:
     digest = hashlib.sha256()
     for folder in (ROOT / "benchmarks" / "tempo", ROOT / "src" / "soniccontour"):
         for path in sorted(folder.glob("*.py")):
@@ -99,6 +101,42 @@ def _inputs(
     if mapping.keys() - {r.item for r in data.items} or not all(mapping.values()):
         raise ValueError("Unexpected file mapping")
     return data, {}, {item: files.parent / path for item, path in mapping.items()}
+
+
+def predict(
+    source: PCMSource,
+    method: Method,
+    process: subprocess.Popen[bytes] | None,
+    item: str,
+    preparation_s: float = 0,
+) -> tuple[Prediction, Timing]:
+    start = perf_counter()
+    resample_s = reference_s = None
+    try:
+        if method == "soniccontour":
+            pred = estimate(source)
+        elif method == "ellis":
+            pred = ellis(source)
+        else:
+            assert process is not None
+            pred, resample_s, reference_s = external(source, method, process)
+    except Exception as exc:
+        pred = Prediction(
+            estimator=method,
+            status="failed",
+            failure="invalid-output" if isinstance(exc, ValueError) else "analysis",
+        )
+    elapsed = perf_counter() - start
+    return pred, Timing(
+        item=item,
+        preparation_s=preparation_s,
+        analysis_s=elapsed,
+        transfer_and_conversion_s=max(0.0, elapsed - resample_s - reference_s)
+        if resample_s is not None and reference_s is not None
+        else None,
+        resample_s=resample_s,
+        reference_s=reference_s,
+    )
 
 
 def _one(
@@ -147,46 +185,23 @@ def _one(
     preparation_s = perf_counter() - start
     outcomes: dict[Method, tuple[Row, Timing]] = {}
     for method in methods:
-        analysis_s = resample_s = reference_s = None
         if source is None:
             pred = Prediction(estimator=method, status="failed", failure=phase)
+            timing = Timing(item=ref.item, preparation_s=preparation_s, analysis_s=None)
         else:
-            start = perf_counter()
-            try:
-                if method == "soniccontour":
-                    pred = estimate(source)
-                elif method == "ellis":
-                    pred = ellis(source)
-                else:
-                    assert process is not None
-                    pred, resample_s, reference_s = external(source, method, process)
-            except Exception as exc:
-                # Never export diagnostics, user paths or exception text.
-                pred = Prediction(
-                    estimator=method,
-                    status="failed",
-                    failure="invalid-output" if isinstance(exc, ValueError) else "analysis",
-                )
-            analysis_s = perf_counter() - start
-        timing = Timing(
-            item=ref.item,
-            preparation_s=preparation_s,
-            analysis_s=analysis_s,
-            resample_s=resample_s,
-            reference_s=reference_s,
-        )
+            pred, timing = predict(source, method, process, ref.item, preparation_s)
         outcomes[method] = evaluate(ref, pred, recipe, identity, hz, channels, _digest(ref)), timing
     return outcomes
 
 
-def _protocol(method: Method) -> dict[str, str]:
+def protocol_for(method: Method) -> dict[str, str]:
     if method == "soniccontour":
         return {
             "analysis": "12 kHz polyphase, mono mean or first channel below 2% power",
-            "search": "[65,196) BPM by 0.1, alternatives to 250, subdivisions to 500",
+            "search": "[65,196) BPM by 0.1, isolated pulses 30–300, subdivisions to 500",
             "grid": "10 ms onsets, 0.5 s local evaluation",
-            "ramps": "15 s motion, 30 s recording, 80% support",
-            "steps": "5% for 8 s, symmetric returns",
+            "ramps": "10 s motion, 20 s recording, 80% support, stricter checks below 15 s",
+            "steps": "2.5% for 3 s on fitted pulses, otherwise 5% for 8 s, symmetric returns",
             "matching": "both boundaries within 1, 2 (primary), 4 s",
         }
     if method == "ellis":
@@ -226,7 +241,7 @@ def run(
         protocol.update({f"revision_{k}": v for k, v in inputs.revisions.items()})
     else:
         data, recipes, paths = _inputs(suite, manifest, files)
-    revision, dirty, code = _checkout()
+    revision, dirty, code = checkout()
     methods = METHODS if estimator == "all" else (estimator,)
     rows: dict[Method, list[Row]] = {m: [] for m in methods}
     timings: dict[Method, list[Timing]] = {m: [] for m in methods}
@@ -286,7 +301,7 @@ def run(
                 "input": "native float32 PCM, no tags, no cache",
                 "common": "all annotated counts in [65,196) BPM",
                 **protocol,
-                **_protocol(method),
+                **protocol_for(method),
             },
         )
         runtime = Runtime(
@@ -315,9 +330,17 @@ def run(
 def _write(folder: Path, results: Results, runtime: Runtime) -> Aggregates:
     totals = aggregate(results.rows)
     folder.mkdir(exist_ok=True)
-    for name, record in (("items", results), ("aggregates", totals), ("runtime", runtime)):
+    diagnostics = diagnose(results.rows)
+    for name, record in (
+        ("items", results),
+        ("aggregates", totals),
+        ("runtime", runtime),
+        ("diagnostics", diagnostics),
+    ):
         (folder / f"{name}.json").write_text(
             record.model_dump_json(indent=2) + "\n", encoding="utf-8", newline="\n"
         )
-    (folder / "report.md").write_text(markdown(results, totals), encoding="utf-8", newline="\n")
+    (folder / "report.md").write_text(
+        markdown(results, totals) + details(diagnostics), encoding="utf-8", newline="\n"
+    )
     return totals

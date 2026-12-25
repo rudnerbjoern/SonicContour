@@ -33,10 +33,10 @@ class Settings(Model):
         Minimum positive effect duration in local beats.
     persistent_beats : float
         Persistence threshold in beats, at least min_beats.
-    tempo_percent : float
-        Positive tempo deviation threshold in percent.
-    tempo_seconds : float
-        Positive minimum duration of a tempo change in seconds.
+    tempo_percent : float or None
+        Positive minimum deviation in percent, or None for automatic selection.
+    tempo_seconds : float or None
+        Positive minimum hold in seconds, or None for automatic selection.
     bpm : float or None
         Fixed tempo in beats per minute, from 30 to 300.
     bpm_range : tuple of float or None
@@ -59,8 +59,12 @@ class Settings(Model):
     )
     min_beats: float = Field(2.0, gt=0, description="Minimum effect duration in beats")
     persistent_beats: float = Field(8.0, gt=0, description="Persistent effect threshold in beats")
-    tempo_percent: float = Field(5.0, gt=0, description="Minimum tempo deviation in percent")
-    tempo_seconds: float = Field(8.0, gt=0, description="Minimum new tempo duration in seconds")
+    tempo_percent: float | None = Field(
+        None, gt=0, description="Minimum tempo deviation in percent"
+    )
+    tempo_seconds: float | None = Field(
+        None, gt=0, description="Minimum new tempo duration in seconds"
+    )
 
     bpm: float | None = Field(None, ge=30, le=300, description="Fixed tempo in BPM")
     bpm_range: tuple[SearchBpm, SearchBpm] | None = Field(None, description="Preferred BPM range")
