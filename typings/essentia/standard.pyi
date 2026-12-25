@@ -1,0 +1,13 @@
+# SPDX-License-Identifier: GPL-3.0-only
+import numpy as np
+from numpy.typing import NDArray
+
+type Samples = NDArray[np.float32]
+
+class PercivalBpmEstimator:
+    def __init__(self, *, sampleRate: int, minBPM: int, maxBPM: int) -> None: ...
+    def __call__(self, audio: Samples) -> float: ...
+
+class RhythmExtractor2013:
+    def __init__(self, *, method: str, minTempo: int, maxTempo: int) -> None: ...
+    def __call__(self, audio: Samples) -> tuple[float, Samples, float, Samples, Samples]: ...

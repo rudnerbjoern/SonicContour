@@ -2,6 +2,9 @@
 
 [Hardware overview](../benchmarks/README.md) · [Analysis performance](performance.md)
 
+For catalog BPM, local rates and transition timing, use the separate
+[tempo accuracy benchmark](tempo-benchmark.md).
+
 Use the same SonicContour checkout and power settings for each run. Close heavy
 background jobs and connect laptops to power. The benchmark runs on Windows,
 Linux and macOS with the project's pinned Python and locked dependencies.
