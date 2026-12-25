@@ -13,8 +13,9 @@ from numpy.typing import NDArray
 from scipy import fft, ndimage, signal
 
 from ._formats import StreamInfo, stream_info
+from ._integrity import ending_issue, inspect_container
 from ._mp3 import inspect_mp3
-from .models import AudioFile
+from .models import AudioFile, Integrity
 
 # All music features use a shared working rate and a 10 ms rhythm grid.
 RATE = 12000
@@ -63,15 +64,64 @@ def read_audio(path: Path) -> tuple[AudioFile, AudioArray]:
     return measure(path, data, rate, rms, info), downmix(data, rate, rms)
 
 
+class _SequentialReader(sf.SoundFile):
+    """Keep SoundFile from seeking past the last block of an unindexed stream."""
+
+    def seekable(self) -> bool:
+        return False
+
+
+def _read_blocks(audio: _SequentialReader) -> tuple[AudioArray, bool]:
+    """Return decoded blocks and whether the decoder stopped with an error."""
+    blocks: list[AudioArray] = []
+    partial = False
+    try:
+        while True:
+            # Keep the last read small in case the decoder discards a whole block.
+            data = audio.read(1024, dtype="float32", always_2d=True)
+            if not len(data):
+                break
+            blocks.append(data)
+            if len(data) < 1024:
+                break
+    except sf.SoundFileError:
+        if not blocks:
+            raise
+        partial = True
+    if not blocks:
+        raise ValueError("No audio could be recovered.")
+    return np.concatenate(blocks), partial
+
+
 def decode(path: Path) -> tuple[AudioArray, int, float, StreamInfo]:
-    """Read the native channels once and measure their joint RMS."""
+    """Measure native channels and attach source warnings to usable samples."""
     with path.open("rb") as stream:
+        partial = False
         with sf.SoundFile(stream) as audio:
             info = stream_info(path, audio)
             rate = audio.samplerate
-            data = audio.read(dtype="float32", always_2d=True)
+            # libsndfile reports INT64_MAX for FLAC without a sample count.
+            if len(audio) == (1 << 63) - 1:
+                data = None
+            else:
+                try:
+                    data = audio.read(dtype="float32", always_2d=True)
+                except sf.SoundFileError:
+                    data = None
+        if data is None:
+            stream.seek(0)
+            with _SequentialReader(stream) as retry:
+                data, partial = _read_blocks(retry)
         if info.format == "MP3":
-            info = replace(info, integrity=inspect_mp3(stream, rate))
+            integrity = inspect_mp3(stream, rate)
+        else:
+            integrity = inspect_container(stream, info.format, len(data), rate)
+        if partial:
+            issues = integrity.issues if integrity else ()
+            if not any(issue.severity == "high" for issue in issues):
+                tail = ending_issue("partial_decode", len(data) / rate, None)
+                integrity = Integrity(status="warning", issues=(*issues, tail))
+        info = replace(info, integrity=integrity)
     return data, rate, native_rms(data, path.name), info
 
 

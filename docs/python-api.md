@@ -65,7 +65,7 @@ print(prepared.analyze(Settings(min_change=1.5)).energy.changes)
   `prepare_pcm(source, settings=None, *, device="auto") -> PreparedTrack`
   validate at call time and raise `ValueError` on invalid input. Neither
   result retains PCM. A snapshot can outlive the source memory.
-- `analyze_pcm_batch(sources, *, settings=None, workers=None, backend="auto", device="auto") -> list[BatchResult]`
+- `analyze_pcm_batch(sources, *, settings=None, workers=None, backend="auto", device="auto") -> BatchReport`
   returns one row per input in order, including duplicates. Match by position.
   Each row has `path=Path(source.name)` as a label and either `track` or
   `error`. Invalid execution options and unavailable required CUDA raise
@@ -119,7 +119,9 @@ extensions = {".mp3", ".wav", ".wave", ".flac", ".aif", ".aiff", ".aifc", ".ogg"
 paths = sorted(
     p for p in Path("Music").rglob("*") if p.suffix.lower() in extensions and p.is_file()
 )
-for item in analyze_batch(paths, cache_dir=".music-cache"):
+report = analyze_batch(paths, cache_dir=".music-cache")
+print(report.integrity_summary.model_dump())
+for item in report.results:
     if item.track is None:
         print(item.path, item.error)
         continue
@@ -127,12 +129,12 @@ for item in analyze_batch(paths, cache_dir=".music-cache"):
     print(item.path, entry.bpm, entry.key, entry.energy, entry.normalized_energy)
     if entry.integrity:
         for issue in entry.integrity.issues:
-            print(item.path, issue.code, issue.time_s, issue.skipped_bytes)
+            print(item.path, issue.severity, issue.code, issue.time_s)
 ```
 
 The extension filter selects candidates. SonicContour checks the actual
 stream, so an unsupported codec such as Ogg Opus produces a per-file error.
-For a recovered MP3 frame gap, `item.error` stays `None` and
+For a usable recording with source problems, `item.error` stays `None` and
 `item.track.integrity` holds the [warning](json.md#integrity-warnings).
 Check for warnings separately from handling failed rows.
 
@@ -158,14 +160,18 @@ import soniccontour as sc
 
 def import_library(
     chunks: Iterable[Iterable[Path]],
-    save_batch: Callable[[list[sc.BatchResult]], None],
-) -> None:
+    save_batch: Callable[[sc.BatchReport], None],
+) -> sc.IntegritySummary:
     ready = sc.warmup(background=True, idle_timeout_s=None)
+    totals = sc.summarize_integrity(())
     try:
         for index, chunk in enumerate(chunks):
             if index == 0:
                 print("CUDA ready" if ready.result() else "Using CPU")
-            save_batch(sc.analyze_batch(chunk))
+            report = sc.analyze_batch(chunk)
+            save_batch(report)
+            totals = sc.summarize_integrity(report, previous=totals)
+        return totals
     finally:
         sc.shutdown()
 ```
@@ -185,7 +191,9 @@ for a standalone script that discovers MP3 files and groups them by size.
 Use `prepare(path, settings=None, *, device="auto") -> PreparedTrack` to capture a recording in
 memory and `prepared.analyze(settings=None) -> Track` to adjust the thresholds.
 For a collection, `analyze_batch(paths, *, settings=None, workers=None, cache_dir=None, backend="auto", device="auto")`
-returns a list of `BatchResult` objects. Each contains `path`, `track` and `error`.
+returns a [`BatchReport`](json.md#batch-reports). Iterate it directly or
+access its `results` tuple. Each `BatchResult` contains `path`, `track` and
+`error`. Read `integrity_summary` for the batch totals.
 Choose `backend="thread"` or `backend="process"` to override automatic selection.
 Use `workers=1` to run sequentially. Specify a private `cache_dir` for persistent results with either `analyze` or
 `analyze_batch`. See [examples and cache invalidation](performance.md).

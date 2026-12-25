@@ -211,6 +211,7 @@ directory when comparing development builds that share a revision.
 from soniccontour import Settings, analyze_batch
 
 results = analyze_batch(["first.mp3", "second.mp3"], workers=2, settings=Settings(min_change=1.5))
+print(results.integrity_summary)
 for result in results:
     if result.track is None:
         print(result.path, result.error)

@@ -2,7 +2,8 @@
 
 ## Unreleased
 
-- Keep usable MP3 analyses in batches and report recovered frame gaps in `track.integrity`. Full results, summaries, lighting exports and cached results carry the same warnings. Tests cover mixed batches, worker replies and saved results. Requires Pydantic 2.12 or later within v2.
+- Report integrity warnings by severity for MP3, WAV, AIFF, FLAC and Ogg Vorbis. Keep usable results when frames are missing, the stream length is unknown or only part of a recording decodes. Tests cover truncated and tagged recordings, mixed imports, worker totals and saved results. Requires Pydantic 2.12 or later within v2.
+- **Breaking change:** Batch imports now include [integrity totals](docs/json.md#batch-reports). Read CLI rows from `results` instead of the root array. Python batch functions return an iterable `BatchReport` with `results` and `integrity_summary`. The persistent worker reports totals for each request and the whole import at shutdown.
 - Auto now tries the same CUDA operations as explicit GPU mode for single inputs and batches, including decoded PCM. It falls back to CPU if CUDA is unavailable or fails. Tests cover GPU equivalence, CPU retry and cache separation.
 - Size the CUDA memory pool from free GPU memory at startup, leaving at least one third outside the pool. Windows also checks device-wide availability when supported. Tests cover smaller GPUs and missing driver information.
 - Compare computers with one PCM benchmark covering up to 128 inputs per batch and four-hour CUDA inputs. The benchmark compares worker limits on identical inputs and reports the fastest tested limit per mode. Tests check repeatability, resource limits and report validation.

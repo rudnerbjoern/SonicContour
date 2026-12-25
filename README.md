@@ -59,8 +59,8 @@ the detected format, codec and bit depth when known.
 soniccontour "song.mp3" --summary
 ```
 
-A summary contains eight catalog fields. When the MP3 frame scan recovers
-after a gap, the summary also includes an [integrity warning][json-integrity].
+A summary contains eight catalog fields and any [integrity warnings][json-integrity]
+about gaps, incomplete streams or missing end markers.
 The short timing example from
 [Try it locally](#try-it-locally) produces values like these.
 
@@ -88,6 +88,7 @@ different calculations, so the passage score can be lower than the track score.
 soniccontour --batch "first.flac" "second.wav" --summary -o library.json
 ```
 
+Read `integrity_summary` for import totals and `results` for individual files.
 Each entry contains the path, a summary and an error field. The batch keeps
 input order and reports unreadable files individually. Use
 [Python to scan a folder][python-api-build-a-music-library] or

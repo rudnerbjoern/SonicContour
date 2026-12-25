@@ -45,7 +45,7 @@ def test_summary_exports(tmp_path: Path) -> None:
     missing = tmp_path / "missing.mp3"
     batch = _cli("--summary", "--batch", missing, path, "--workers", "1")
     assert batch.returncode == 1
-    bad, good = json.loads(batch.stdout)
+    bad, good = json.loads(batch.stdout)["results"]
     assert bad["track"] is None and bad["error"]
     assert good == {"path": str(path), "track": expected, "error": None}
 
@@ -196,7 +196,7 @@ def test_mixed_format_batch(tmp_path: Path) -> None:
     invalid.write_bytes(b"not audio")
     result = _cli("--batch", wav, invalid, flac, "--workers", "2")
     assert result.returncode == 1
-    first, bad, last = json.loads(result.stdout)
+    first, bad, last = json.loads(result.stdout)["results"]
     assert first["track"]["file"]["format"] == "WAV"
     assert bad["error"] and bad["track"] is None
     assert last["track"]["file"]["format"] == "FLAC"

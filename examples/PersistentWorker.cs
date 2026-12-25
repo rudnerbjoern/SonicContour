@@ -22,6 +22,8 @@ public static class PersistentWorker
         if (reply.TryGetProperty("results", out var results))
             foreach (var item in results.EnumerateArray())
                 Console.WriteLine(item.GetRawText());
+        else if (reply.TryGetProperty("integrity_summary", out var totals))
+            Console.WriteLine(totals.GetRawText());
     }
 
     public static int Main(string[] args)

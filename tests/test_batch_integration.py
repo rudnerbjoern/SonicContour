@@ -12,7 +12,7 @@ import pytest
 import soundfile as sf
 
 from examples.generate_demo import SAMPLE_RATE, bass_break
-from soniccontour import Settings, analyze, analyze_batch, audio
+from soniccontour import BatchReport, Settings, analyze, analyze_batch, audio
 from soniccontour.cli import main
 
 
@@ -52,7 +52,7 @@ def test_batch_backends(
     valid = [recordings[0], recordings[2]]
     with patch.object(audio, "decode", side_effect=AssertionError):
         hits = analyze_batch(valid, backend="thread", workers=2, settings=settings, cache_dir=cache)
-    assert hits == [expected[0], expected[2]]
+    assert hits.results == (expected[0], expected[2])
 
 
 def test_process_cli(recordings: list[Path]) -> None:
@@ -76,7 +76,10 @@ def test_process_cli(recordings: list[Path]) -> None:
         timeout=60,
     )
     assert completed.returncode == 1, completed.stderr
-    rows = json.loads(completed.stdout)
+    report = json.loads(completed.stdout)
+    rows = report["results"]
+    assert report["integrity_summary"]["total_inputs"] == 4
+    assert report["integrity_summary"]["failed_inputs"] == 1
     assert [row["path"] for row in rows] == list(map(str, recordings))
     assert rows[1]["error"] and rows[1]["track"] is None
     assert rows[0] == rows[-1]
@@ -86,7 +89,7 @@ def test_process_cli(recordings: list[Path]) -> None:
 @pytest.mark.parametrize("backend", ["process", "thread", "auto"])
 def test_backend_forwarded(backend: str, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(sys, "argv", ["soniccontour", "--batch", "x", "--backend", backend])
-    with patch("soniccontour.cli.analyze_batch", return_value=[]) as run:
+    with patch("soniccontour.cli.analyze_batch", return_value=BatchReport(())) as run:
         main()
     assert run.call_args.kwargs["backend"] == backend
 

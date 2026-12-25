@@ -59,21 +59,22 @@ requests in order. Files within one request can run concurrently.
 | Command | Additional input | Successful reply fields alongside `id` and `ok: true` |
 | --- | --- | --- |
 | `warmup` | None | `cuda` is true if the GPU is ready, false for CPU execution |
-| `analyze` | `paths`, a nonempty array of nonempty file names | `results` contains one [batch row](cli.md) per path in input order, including duplicates |
-| `shutdown` | None | No additional fields. Resources are released before the reply |
+| `analyze` | `paths`, a nonempty array of nonempty file names | `results` contains one row per path in order. `integrity_summary` counts this request only |
+| `shutdown` | None | `integrity_summary` counts all completed batches in this worker, including duplicates and per-file failures |
 
 Relative paths use the worker's working directory. Use a JSON serializer to
 escape Windows paths. Send only trusted local requests. Each row has `path`,
 `track` and `error`. With `--summary`, a successful `track` contains the
 [eight catalog fields](json.md#track-summary). Check each row even when
 `ok` is true. An unreadable file has a null track and an error string.
-Recovered MP3 frame gaps appear in [`track.integrity`](json.md#integrity-warnings)
-alongside the analysis. Such rows keep `error: null`.
+Source warnings appear in [`track.integrity`](json.md#integrity-warnings)
+alongside the analysis. Such rows keep `error: null`. Send `shutdown` to
+obtain [import totals](json.md#batch-reports) before the worker exits.
 
 ```jsonl
 {"id":"start","ok":true,"cuda":false}
-{"id":"1","ok":true,"results":[{"path":"missing.mp3","track":null,"error":"Could not read audio file"}]}
-{"id":"end","ok":true}
+{"id":"1","ok":true,"integrity_summary":{"total_inputs":1,"failed_inputs":1,"warned_inputs":0,"total_issues":0,"by_severity":{"low":0,"medium":0,"high":0},"by_code":{}},"results":[{"path":"missing.mp3","track":null,"error":"Could not read audio file"}]}
+{"id":"end","ok":true,"integrity_summary":{"total_inputs":1,"failed_inputs":1,"warned_inputs":0,"total_issues":0,"by_severity":{"low":0,"medium":0,"high":0},"by_code":{}}}
 ```
 
 These illustrative replies show CPU fallback and a shortened file error.

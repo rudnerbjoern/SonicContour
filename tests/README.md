@@ -10,6 +10,7 @@ in temporary directories and use a saved JSON example for playback queries.
 | [test_signals.py](test_signals.py) | Energy thresholds, bass interruptions, ramps, tempo changes and key modulation |
 | [test_api.py](test_api.py) | Audio measurements, tag handling, input validation and JSON round trips |
 | [test_formats.py](test_formats.py) | Cross-format timing and energy, metadata, PCM depths, stereo caching and unsupported streams |
+| [test_integrity.py](test_integrity.py), [test_audio_integrity.py](test_audio_integrity.py) | Frame gaps, truncated synthetic recordings in five formats, severity and import totals |
 | [test_cli.py](test_cli.py) | Full and summary output, batch errors, optional lighting imports, schema export and usage errors |
 | [test_worker.py](test_worker.py), [test_protocol.py](test_protocol.py) | JSON Lines validation, ordered replies, process reuse, shutdown and end of input |
 | [test_lighting.py](test_lighting.py) | Integer stages, hysteresis thresholds, ramp timing, seeks, OSC and lighting exports |

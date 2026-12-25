@@ -1,20 +1,21 @@
 # SPDX-License-Identifier: GPL-3.0-only
 """Ordered offline analysis with bounded file-level concurrency."""
 
+from collections import Counter
 from collections.abc import Callable, Iterable, Sequence
 from concurrent.futures import FIRST_COMPLETED, Future, ThreadPoolExecutor, wait
 from contextlib import ExitStack
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from os import PathLike
 from pathlib import Path
-from typing import Literal
+from typing import Literal, overload
 
 from ._batch_pool import ProcessPool, WorkerError
 from ._batch_resources import available_bytes as _available_bytes
 from ._batch_resources import cpu_limit, fits, inspect_file, working_bytes
 from ._device import Compute, Device, accelerator
 from .analyzer import analyze_file, pcm_snapshot
-from .models import Settings, Track
+from .models import IssueCode, Model, Settings, Severity, Track
 from .pcm import PCMSource, label, metadata_for, require_pcm, sample_view
 
 type _Input = Path | PCMSource
@@ -29,6 +30,106 @@ class BatchResult:
     path: Path
     track: Track | None
     error: str | None
+
+
+class IntegritySummary(Model):
+    """Input and warning counts for one batch or a complete import.
+
+    An input with several issues counts once in warned_inputs. The two
+    breakdowns count individual issues. Repeated inputs count separately.
+
+    Examples
+    --------
+    >>> counts = report.integrity_summary
+    >>> print(counts.warned_inputs, counts.by_severity["high"])
+    """
+
+    total_inputs: int
+    failed_inputs: int
+    warned_inputs: int
+    total_issues: int
+    by_severity: dict[Severity, int]
+    by_code: dict[IssueCode, int]
+
+
+def summarize_integrity(
+    results: Iterable[BatchResult], *, previous: IntegritySummary | None = None
+) -> IntegritySummary:
+    """Count import warnings without retaining recordings or earlier rows.
+
+    Parameters
+    ----------
+    results : iterable of BatchResult
+        Ordered results from one or more batches.
+    previous : IntegritySummary or None
+        Prior totals for the same import. Omit for a new import.
+
+    Returns
+    -------
+    IntegritySummary
+        Counts of inputs, failures, affected inputs and individual issues.
+
+    Examples
+    --------
+    >>> totals = summarize_integrity(first_batch)
+    >>> totals = summarize_integrity(second_batch, previous=totals)
+    """
+    total = failed = warned = 0
+    severities = Counter[Severity]({"low": 0, "medium": 0, "high": 0})
+    codes: Counter[IssueCode] = Counter()
+    if previous is not None:
+        total = previous.total_inputs
+        failed = previous.failed_inputs
+        warned = previous.warned_inputs
+        severities.update(previous.by_severity)
+        codes.update(previous.by_code)
+    for row in results:
+        total += 1
+        if row.track is None:
+            failed += 1
+        elif row.track.integrity:
+            warned += 1
+            for issue in row.track.integrity.issues:
+                severities[issue.severity] += 1
+                codes[issue.code] += 1
+    return IntegritySummary(
+        total_inputs=total,
+        failed_inputs=failed,
+        warned_inputs=warned,
+        total_issues=codes.total(),
+        by_severity=dict(severities),
+        by_code=dict(codes),
+    )
+
+
+@dataclass(frozen=True, slots=True)
+class BatchReport(Sequence[BatchResult]):
+    """Ordered input results with an integrity summary for the whole batch.
+
+    Examples
+    --------
+    >>> report = analyze_batch(["first.mp3", "second.wav"])
+    >>> print(report.integrity_summary.total_inputs)
+    2
+    """
+
+    results: tuple[BatchResult, ...]
+    integrity_summary: IntegritySummary = field(init=False)
+
+    def __post_init__(self) -> None:
+        object.__setattr__(self, "integrity_summary", summarize_integrity(self.results))
+
+    def __len__(self) -> int:
+        return len(self.results)
+
+    @overload
+    def __getitem__(self, index: int) -> BatchResult: ...
+
+    @overload
+    def __getitem__(self, index: slice) -> tuple[BatchResult, ...]: ...
+
+    def __getitem__(self, index: int | slice) -> BatchResult | tuple[BatchResult, ...]:
+        return self.results[index]
 
 
 @dataclass(frozen=True, slots=True)
@@ -125,7 +226,7 @@ def analyze_batch(
     cache_dir: str | PathLike[str] | None = None,
     backend: BatchBackend = "auto",
     device: Device = "auto",
-) -> list[BatchResult]:
+) -> BatchReport:
     """Analyze local files in input order with independent error reporting.
 
     Parameters
@@ -152,8 +253,8 @@ def analyze_batch(
 
     Returns
     -------
-    list of BatchResult
-        One record per input, including errors for unreadable files.
+    BatchReport
+        One record per input and integrity counts for the entire batch.
 
     Raises
     ------
@@ -206,9 +307,10 @@ class BatchSession(ExitStack):
         directory: Path | None,
         backend: BatchBackend,
         device: Device,
-    ) -> list[BatchResult]:
+    ) -> BatchReport:
         sources = [Path(p) for p in paths]
-        return self.run_sources(sources, options, workers, directory, backend, device)
+        rows = self.run_sources(sources, options, workers, directory, backend, device)
+        return BatchReport(tuple(rows))
 
     def run_sources(
         self,
@@ -283,7 +385,7 @@ def analyze_pcm_batch(
     workers: int | None = None,
     backend: BatchBackend = "auto",
     device: Device = "auto",
-) -> list[BatchResult]:
+) -> BatchReport:
     """Analyze borrowed recordings with ordered, independent results.
 
     Parameters
@@ -303,8 +405,8 @@ def analyze_pcm_batch(
 
     Returns
     -------
-    list of BatchResult
-        Input order, with path derived from name and either track or error.
+    BatchReport
+        Ordered results and counts. PCM has no file container to inspect.
 
     Raises
     ------
@@ -327,6 +429,7 @@ def analyze_pcm_batch(
             valid, settings or Settings.model_validate({}), workers, None, backend, device
         )
     if not errors:
-        return rows
+        return BatchReport(tuple(rows))
     results = iter(rows)
-    return [errors[i] if i in errors else next(results) for i in range(len(rows) + len(errors))]
+    ordered = (errors[i] if i in errors else next(results) for i in range(len(rows) + len(errors)))
+    return BatchReport(tuple(ordered))

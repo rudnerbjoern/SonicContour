@@ -1,16 +1,6 @@
 # Roadmap
 
-## 0.6.0 — Decoded PCM input
-
-Analyze [decoded PCM](docs/python-api.md#analyze-decoded-pcm) directly in Python.
-Prepare a recording once to try different settings, or analyze batches using
-threads or processes with shared memory.
-
-## Open ideas
-
-These ideas have no planned release or timeline.
-
-### Tempo, key and energy accuracy
+## Tempo, key and energy accuracy
 
 Use SonicContour's current key and tempo estimates as the baseline. Compare
 all candidates on the same independently annotated recordings across genres.
@@ -27,22 +17,32 @@ Keep tuning tracks separate from evaluation tracks.
 - Explore letting users choose key and tempo algorithms independently if the
   comparison shows clear advantages for different kinds of music.
 - Identify where tempo estimates miss short changes or report half or double the beat rate.
+- Report exact key matches and common confusions by genre. Measure tempo
+  errors separately for steady passages and changes.
 - Assess how reliably quality scores flag ambiguous tempo and key estimates.
+- Check whether CPU and CUDA rounding differences affect reported tempo,
+  key or transition times.
 - Use [blind listening feedback](docs/calibration.md) to refine energy rankings
   and peak selection across genres and mastering levels.
 
-### Faster analysis
+## Faster analysis
 
 Target a median [uncached analysis time](docs/performance.md#measure-a-change)
-below 500 ms for a four-minute stereo MP3 while preserving transition timing
-and keeping memory use in check.
+below 500 ms for a four-minute stereo MP3, including decoding and frame
+checks. Preserve transition timing and track peak memory use.
 
-### Stable interfaces
+- Measure how much decoding and MP3 integrity checks contribute to total
+  analysis time on CPU and CUDA, separating GPU startup from warm runs.
+- Evaluate whether tuning worker limits to the mix of file lengths and
+  codecs improves throughput for large library imports.
 
-Define compatibility guarantees for the Python API, CLI and JSON format across
-releases and how incompatible changes will be introduced.
+## Stable interfaces
 
-### Audio formats, tags and lighting
+- Define compatibility guarantees for the Python API, CLI and JSON format,
+  including how older readers should handle new optional fields.
+- Define a deprecation policy and migration paths for incompatible changes.
+
+## Audio formats, tags and lighting
 
 - Evaluate support for AAC and ALAC, including M4A containers.
 - Offer an opt-in preview and update of MP3 tags for BPM, key and energy.

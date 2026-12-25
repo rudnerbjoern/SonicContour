@@ -129,7 +129,8 @@ def test_batch_worker_limits_and_errors(recording: Path, monkeypatch: pytest.Mon
     assert [r.path for r in sequential] == inputs
     assert sequential[0].track == sequential[2].track == analyze(recording)
     assert sequential[1].error and sequential[1].track is None
-    assert analyze_batch([]) == []
+    empty = analyze_batch([])
+    assert not empty.results and empty.integrity_summary.total_inputs == 0
     with pytest.raises(ValueError, match="workers"):
         analyze_batch(inputs, workers=0)
     monkeypatch.setattr(
@@ -171,7 +172,9 @@ def test_cli_batch(
     with pytest.raises(SystemExit) as exc:
         main()
     assert exc.value.code == 1
-    first, failure = json.loads(capsysbinary.readouterr().out)
+    report = json.loads(capsysbinary.readouterr().out)
+    first, failure = report["results"]
+    assert report["integrity_summary"]["failed_inputs"] == 1
     expected = analyze(recording, bpm=130)
     assert first["path"] == str(recording)
     assert first["error"] is None

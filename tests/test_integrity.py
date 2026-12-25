@@ -40,6 +40,7 @@ def expected() -> Integrity:
                 byte_offset=len(PREFIX),
                 skipped_bytes=len(GAP),
                 recovered=True,
+                severity="medium",
             ),
         ),
     )
@@ -91,7 +92,9 @@ def test_cli_warning_is_success(
     args = ["soniccontour", "--batch", str(damaged), "--device", "cpu", *options]
     monkeypatch.setattr(sys, "argv", args)
     main()
-    (row,) = json.loads(capsysbinary.readouterr().out)
+    report = json.loads(capsysbinary.readouterr().out)
+    assert report["integrity_summary"]["by_severity"] == {"low": 0, "medium": 1, "high": 0}
+    (row,) = report["results"]
     assert row["error"] is None
     assert row["track"]["integrity"] == expected().model_dump(mode="json")
     if not options:
@@ -104,13 +107,19 @@ def test_worker_returns_warning_and_continues(damaged: Path) -> None:
     request = json.dumps({"command": "analyze", "paths": [str(damaged)]})
     run = subprocess.run(
         [sys.executable, "-m", "soniccontour", "--serve", "--summary", "--device", "cpu"],
-        input=(request + "\n" + '{"command":"shutdown"}\n').encode(),
+        input=((request + "\n") * 2 + '{"command":"shutdown"}\n').encode(),
         capture_output=True,
         check=True,
         timeout=60,
     )
-    reply, shutdown = map(json.loads, run.stdout.splitlines())
-    assert reply["ok"] and shutdown["ok"]
+    reply, second, shutdown = map(json.loads, run.stdout.splitlines())
+    assert reply["ok"] and second["ok"] and shutdown["ok"]
+    assert reply["integrity_summary"] == second["integrity_summary"]
+    assert reply["integrity_summary"]["warned_inputs"] == 1
+    totals = shutdown["integrity_summary"]
+    assert totals["total_inputs"] == totals["warned_inputs"] == totals["total_issues"] == 2
+    assert totals["by_code"] == {"invalid_mpeg_header": 2}
+    assert totals["by_severity"] == {"low": 0, "medium": 2, "high": 0}
     (row,) = reply["results"]
     assert row["error"] is None
     assert row["track"]["integrity"] == expected().model_dump(mode="json")

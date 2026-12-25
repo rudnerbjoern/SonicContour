@@ -46,7 +46,10 @@ def test_worker_cli(tmp_path: Path) -> None:
     assert good == duplicate and good["path"] == str(audio)
     assert good["track"] == analyze(audio, bpm=132).summary().model_dump(mode="json")
     assert bad["error"] and bad["track"] is None
-    assert end == {"id": "end", "ok": True}
+    assert end["id"] == "end" and end["ok"]
+    assert first["integrity_summary"]["total_inputs"] == 3
+    assert end["integrity_summary"]["total_inputs"] == 6
+    assert end["integrity_summary"]["failed_inputs"] == 2
 
 
 def test_reuse_and_eof() -> None:

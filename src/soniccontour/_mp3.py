@@ -4,6 +4,7 @@
 from collections.abc import Iterator
 from typing import BinaryIO
 
+from ._integrity import ending_issue
 from .models import Integrity, IntegrityIssue
 
 # Layer III bitrate indices in kbit/s. Free format and the reserved index
@@ -49,14 +50,37 @@ def _start(stream: BinaryIO) -> int:
         offset += 10 + size + footer
 
 
-def _frames(stream: BinaryIO, rate: int) -> Iterator[tuple[int, int]]:
+def _audio_end(stream: BinaryIO) -> int:
+    """Keep trailing ID3v1 and APE tags from completing a short final frame."""
+    end = stream.seek(0, 2)
+    if end >= 128:
+        stream.seek(end - 128)
+        if stream.read(3) == b"TAG":
+            end -= 128
+    if end >= 32:
+        stream.seek(end - 32)
+        footer = stream.read(32)
+        if footer.startswith(b"APETAGEX") and len(footer) == 32:
+            # APE sizes include the footer but exclude the optional 32-byte header.
+            size = int.from_bytes(footer[12:16], "little")
+            if 32 <= size <= end:
+                end -= size
+                if end >= 32 and footer[23] & 0x80:
+                    stream.seek(end - 32)
+                    if stream.read(8) == b"APETAGEX":
+                        end -= 32
+    return end
+
+
+def _frames(stream: BinaryIO, rate: int, end: int) -> Iterator[tuple[int, int]]:
     """Yield byte offsets and lengths, retaining lookahead across block boundaries."""
-    offset = _start(stream)
+    start = offset = _start(stream)
     stream.seek(offset)
     data = b""
     synced = False
     while True:
-        block = stream.read(_BLOCK)
+        remaining = end - offset - len(data)
+        block = stream.read(min(_BLOCK, remaining)) if remaining > 0 else b""
         data += block
         stop = len(data) - (_LOOKAHEAD if block else 0)
         pos = 0
@@ -69,10 +93,10 @@ def _frames(stream: BinaryIO, rate: int) -> Iterator[tuple[int, int]]:
                 pos = stop if candidate < 0 else candidate
                 continue
             if not synced:
-                # Require two complete frames at initial sync and after each gap.
-                # Isolated sync-like bytes in payloads and trailers are common.
+                # Only trust a short second frame at the known start of audio.
+                # Resynchronizing after a gap requires two complete frames.
                 following = _frame_size(data, pos + size, rate)
-                if not following or pos + size + following > len(data):
+                if not following or (offset + pos != start and pos + size + following > len(data)):
                     pos += 1
                     continue
                 synced = True
@@ -84,24 +108,80 @@ def _frames(stream: BinaryIO, rate: int) -> Iterator[tuple[int, int]]:
         offset += pos
 
 
+def _short_header(header: bytes, rate: int) -> bool:
+    """Require every available header bit to be consistent with this stream."""
+    if len(header) == 3:
+        return bool(_frame_size(header + b"\x00", 0, rate))
+    if len(header) == 2:
+        # The second byte encodes the MPEG version, Layer III and the CRC flag.
+        version = 0xFA if rate >= 32000 else 0xF2 if rate >= 16000 else 0xE2
+        return header[0] == 0xFF and header[1] & 0xFE == version
+    return header == b"\xff"
+
+
+def _ending(
+    stream: BinaryIO, rate: int, first: int, expected: int, count: int, end: int, skipped: int
+) -> IntegrityIssue | None:
+    """Look for a partial frame at the expected boundary or missing Xing frames."""
+    stream.seek(expected)
+    remaining = end - expected
+    header = stream.read(min(4, remaining))
+    seconds = count * (1152 if rate >= 32000 else 576) / rate
+    size = _frame_size(header, 0, rate)
+    if size > remaining:
+        return ending_issue("truncated_mp3_frame", seconds, expected, size - remaining)
+    if _short_header(header, rate):
+        return ending_issue("truncated_mp3_frame", seconds, expected)
+    stream.seek(first)
+    frame = stream.read(52)
+    if len(frame) < 52:
+        return None
+    # Xing/Info follows the MPEG header and version/channel-specific side info.
+    mono = frame[3] >> 6 == 3
+    side = (17 if mono else 32) if rate >= 32000 else (9 if mono else 17)
+    xing = frame[4 + side :]
+    if xing[:4] in (b"Xing", b"Info") and xing[7] & 1:
+        declared = int.from_bytes(xing[8:12], "big")
+        # Encoders differ on whether the metadata frame counts as audio.
+        byte_count = int.from_bytes(xing[12:16], "big") if xing[7] & 2 else 0
+        # A gap can explain missing headers, but only up to the number of
+        # minimum-size frames that fit in its bytes (32 or 8 kbit/s).
+        smallest = (144000 * 32 if rate >= 32000 else 72000 * 8) // rate
+        if declared > count + skipped // smallest or (
+            declared >= count and byte_count > end - first
+        ):
+            return ending_issue("mp3_frame_count_mismatch", seconds, expected)
+    return None
+
+
 def inspect_mp3(stream: BinaryIO, rate: int) -> Integrity | None:
     """Keep already decoded audio and confirmed gaps if the extra read fails."""
     issues: list[IntegrityIssue] = []
-    expected: int | None = None
+    first = expected = count = 0
     samples_per_frame = 1152 if rate >= 32000 else 576
     try:
-        for index, (offset, size) in enumerate(_frames(stream, rate)):
-            if expected is not None and offset > expected:
+        end = _audio_end(stream)
+        for offset, size in _frames(stream, rate, end):
+            if not count:
+                first = offset
+            elif offset > expected:
                 issues.append(
                     IntegrityIssue(
                         code="invalid_mpeg_header",
-                        time_s=round(index * samples_per_frame / rate, 3),
+                        time_s=round(count * samples_per_frame / rate, 3),
                         byte_offset=expected,
                         skipped_bytes=offset - expected,
                         recovered=True,
+                        severity="medium",
                     )
                 )
             expected = offset + size
+            count += 1
+        if count:
+            skipped = sum(issue.skipped_bytes for issue in issues)
+            issue = _ending(stream, rate, first, expected, count, end, skipped)
+            if issue:
+                issues.append(issue)
     except OSError:
         pass
     return Integrity(status="warning", issues=tuple(issues)) if issues else None
