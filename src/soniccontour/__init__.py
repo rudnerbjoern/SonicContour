@@ -5,7 +5,14 @@ from typing import TYPE_CHECKING
 
 from ._device import shutdown, warmup
 from .analyzer import PreparedTrack, analyze, analyze_pcm, prepare, prepare_pcm
-from .batch import BatchResult, analyze_batch, analyze_pcm_batch
+from .batch import (
+    BatchReport,
+    BatchResult,
+    IntegritySummary,
+    analyze_batch,
+    analyze_pcm_batch,
+    summarize_integrity,
+)
 from .lighting import lighting
 from .models import (
     Change,
@@ -42,6 +49,9 @@ __all__ = [
     "warmup",
     "shutdown",
     "BatchResult",
+    "BatchReport",
+    "IntegritySummary",
+    "summarize_integrity",
     "analyze_batch",
     "Change",
     "EnergyTrend",

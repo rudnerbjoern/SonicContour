@@ -107,6 +107,9 @@ def test_validation() -> None:
         rows = analyze_pcm_batch([good, Path("wrong"), *invalid, good], workers=1)
     assert rows[0].track and rows[-1] == rows[0]
     assert all(r.error and r.track is None for r in rows[1:-1])
+    assert rows.integrity_summary.total_inputs == len(rows)
+    assert rows.integrity_summary.failed_inputs == len(rows) - 2
+    assert rows.integrity_summary.warned_inputs == rows.integrity_summary.total_issues == 0
 
 
 @pytest.mark.parametrize("backend", ["thread", "process"])

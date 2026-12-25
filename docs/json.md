@@ -6,13 +6,13 @@ SonicContour 0.6.0 reads and writes analysis format **1.0**. The version is a st
 - [Machine-readable schema](../src/soniccontour/track.schema.json)
 - [Python serialization and loading](python-api.md#serialization)
 
-The CLI writes one UTF-8 JSON document for a single recording or an array of
-results for `--batch`. The [persistent worker](worker.md) uses JSON Lines,
+The CLI writes one UTF-8 JSON document for a single recording or one
+[batch report](#batch-reports) for `--batch`. The [persistent worker](worker.md) uses JSON Lines,
 one reply per request. Export the schema for a single track with
 `soniccontour --schema`. The playback and OSC examples print individual
 state and event objects on separate lines.
 
-Earlier 1.0 files remain readable. Loading a saved result preserves its original energy levels. Reanalyze the recording to apply the updated calibration and tempo selection. New optional fields may require an updated reader if a consumer rejects unknown keys.
+Loading a saved result preserves its original energy levels. Reanalyze the recording to apply the updated calibration and tempo selection. If you saved a development build's MP3 warnings without `severity`, regenerate the analysis. Every issue now requires a severity.
 
 ## Track summary
 
@@ -35,12 +35,40 @@ A summary preserves analysis precision. Use the complete `Track` JSON for
 playback queries, detailed transitions and optional lighting calculations.
 All three exports include the optional `integrity` field when present.
 
+## Batch reports
+
+Every batch returns an object with `integrity_summary` and `results`.
+Applications that previously read a root array should iterate `results`.
+Each row retains its `path`, `track` and `error` in input order. The same
+report structure applies to full, summary and lighting exports. For example,
+an import with three inputs, one failed file and two issues on a single
+usable recording has this `integrity_summary`.
+
+```json
+{
+  "total_inputs": 3,
+  "failed_inputs": 1,
+  "warned_inputs": 1,
+  "total_issues": 2,
+  "by_severity": {"low": 0, "medium": 1, "high": 1},
+  "by_code": {"invalid_mpeg_header": 1, "truncated_mp3_frame": 1}
+}
+```
+
+Duplicates count separately. A failed input has no track. A warned input
+has a usable track with one or more issues. Both breakdowns count issues.
+All severity levels appear even when zero. Only observed codes appear.
+Decoded PCM has no container to inspect, so its counts cover inputs and
+failures with zero integrity warnings.
+
 ## Integrity warnings
 
-When MP3 decoding succeeds, SonicContour checks frame boundaries in a second
-read of the compressed stream. A gap followed by two complete frames at the
-recording's sample rate produces a warning. A batch keeps the analysis in
-`track` and sets `error` to `null`. For example, inserting 13 bytes after
+If the decoder reports an unknown length, SonicContour reads blocks of
+1,024 sample frames. It also retries failed bulk reads in blocks. If the
+decoder stops with an error, all measurements describe only the usable
+prefix. A warning keeps the analysis in `track`
+and leaves `error` at `null`, even at high severity. An input without usable
+audio remains a per-file error. For example, inserting 13 bytes after
 50 frames of 128 kbit/s MPEG-1 Layer III at 48 kHz gives this field.
 
 ```json
@@ -53,26 +81,39 @@ recording's sample rate produces a warning. A batch keeps the analysis in
         "time_s": 1.2,
         "byte_offset": 19200,
         "skipped_bytes": 13,
-        "recovered": true
+        "recovered": true,
+        "severity": "medium"
       }
     ]
   }
 }
 ```
 
-Issues follow file order. `byte_offset` is the zero-based file position of
-the expected header. `skipped_bytes` counts bytes up to the recovered frame.
-`recovered` means the scanner found frame sync again. The file stays unchanged.
-`time_s` estimates the position from preceding frames, rounded to milliseconds.
-Encoder delay, padding and missing frames can shift it relative to a player.
+| Severity | Code | Evidence |
+| --- | --- | --- |
+| Low | `container_size_mismatch` | WAV or AIFF declares more bytes than are present, with no confirmed loss of samples, for example a missing alignment byte |
+| Low | `missing_ogg_eos` | No end marker for the first Ogg logical stream |
+| Medium | `invalid_mpeg_header` | Two consecutive MP3 frames confirm synchronization after a gap |
+| High | `truncated_mp3_frame` | A final MP3 header or frame is incomplete |
+| High | `mp3_frame_count_mismatch` | The Xing or Info header indicates a short stream beyond what internal gaps can explain |
+| High | `truncated_wav_data`, `truncated_aiff_data` | The WAV (including WAVEX and RF64) or AIFF audio chunk extends past the end of the file |
+| High | `flac_sample_count_mismatch` | Fewer decoded sample frames than the known STREAMINFO total |
+| High | `truncated_ogg_page` | The final page header, segment table or payload is incomplete |
+| High | `partial_decode` | Blockwise recovery yielded samples without a more specific diagnosis |
 
-An absent field means no warning was recorded. This check covers internal
-gaps in standard bitrate-indexed MP3 streams, including variable bitrate.
-It cannot establish payload integrity, detect every truncated ending or
-verify decoded PCM. If the second read fails, confirmed warnings and the
-analysis remain available. Previously saved analyses load unchanged.
-Readers that reject unknown fields need the updated schema to accept warnings.
-Batch summaries use the same path and error handling as full analyses.
+`time_s` estimates the position from preceding MP3 frames or decoded duration,
+rounded to milliseconds. Encoder delay and padding can shift it relative to
+a player. `byte_offset` is the zero-based position of the affected frame,
+page or file boundary, or `null` if unknown. Only a recovered gap sets
+`recovered` to true and has a positive `skipped_bytes` count. When a length
+is available, `missing_bytes` gives the shortfall. No file is modified.
+
+Absence of warnings means no issue was recorded. These structural checks
+cannot verify all payloads or detect every cut at a complete frame boundary.
+MP3 scanning requires standard bitrate indices and excludes trailing ID3v1
+and APE tags. Whole-frame loss may be undetectable without a reliable frame
+count. A secondary read failure
+preserves the analysis and any confirmed gaps.
 
 ## Lighting format
 
@@ -107,7 +148,7 @@ sections describe the standard analysis.
 | Field | Contents |
 | --- | --- |
 | `schema_version` | `"1.0"` |
-| `integrity` | Optional [MP3 frame warnings](#integrity-warnings) |
+| `integrity` | Optional [source warnings](#integrity-warnings) |
 | `file` | Technical measurements and descriptive metadata |
 | `settings` | Effective [analysis settings](cli.md#settings) using Python keyword names |
 | `bpm` | Track tempo, quality and tempo sections |

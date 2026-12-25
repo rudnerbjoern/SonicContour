@@ -20,6 +20,8 @@ def exchange(writer: IO[bytes], reader: IO[bytes], command: str, **fields: objec
         raise RuntimeError(response["error"])
     for item in response.get("results", []):
         print(item["path"], item["error"] or item["track"])
+    if command == "shutdown":
+        print("Import totals", response["integrity_summary"])
 
 
 def main(folder: Path) -> None:

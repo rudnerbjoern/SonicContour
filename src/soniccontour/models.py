@@ -315,26 +315,57 @@ def _current[T: (TempoSection, KeySection)](sections: tuple[T, ...], t: float) -
     return sections[max(0, index - 1)]
 
 
+IssueCode = Literal[
+    "invalid_mpeg_header",
+    "truncated_mp3_frame",
+    "mp3_frame_count_mismatch",
+    "truncated_wav_data",
+    "truncated_aiff_data",
+    "container_size_mismatch",
+    "flac_sample_count_mismatch",
+    "truncated_ogg_page",
+    "missing_ogg_eos",
+    "partial_decode",
+]
+Severity = Literal["low", "medium", "high"]
+
+
 class IntegrityIssue(Model):
-    """A gap between MP3 frames followed by a confirmed return to frame sync.
+    """A source problem detected in a recording with usable samples.
 
     Attributes
     ----------
     time_s : float
-        Approximate time from preceding MPEG frames in seconds, starting at zero.
-    byte_offset : int
-        Zero-based position of the expected header in the original file.
+        Approximate time in seconds from preceding frames or decoded duration.
+    byte_offset : int or None
+        Zero-based file position when known.
     skipped_bytes : int
-        Positive distance in bytes to the next confirmed frame.
+        Bytes skipped to regain frame sync, zero for end-of-stream problems.
     recovered : bool
-        True when the scan found a new sequence of frames.
+        True when the scanner found a new sequence of frames after a gap.
+    severity : str
+        Low for structural warnings, medium for recovered gaps, high for
+        incomplete data or a shorter recording than declared.
+    missing_bytes : int or None
+        Number of absent bytes when a frame or chunk declares its size.
     """
 
-    code: Literal["invalid_mpeg_header"]
+    code: IssueCode
     time_s: Seconds
-    byte_offset: int = Field(ge=0)
-    skipped_bytes: int = Field(gt=0)
-    recovered: Literal[True]
+    byte_offset: int | None = Field(ge=0)
+    skipped_bytes: int = Field(ge=0)
+    recovered: bool
+    severity: Severity
+    missing_bytes: int | None = Field(default=None, gt=0, exclude_if=lambda value: value is None)
+
+    @model_validator(mode="after")
+    def _check_recovery(self) -> Self:
+        gap = self.code == "invalid_mpeg_header"
+        if self.recovered != gap or (self.skipped_bytes > 0) != gap:
+            raise ValueError("Only recovered MPEG gaps can skip bytes.")
+        if gap and (self.byte_offset is None or self.missing_bytes is not None):
+            raise ValueError("A recovered gap requires an offset and no missing byte count.")
+        return self
 
 
 class Integrity(Model):
@@ -380,7 +411,7 @@ class Track(Model):
     schema_version : str
         Version of the JSON format, independent of the package version.
     integrity : Integrity or None
-        Recovered MP3 frame gaps, if detected. Absence does not certify the source.
+        Source warnings, if detected. Absence does not certify the source.
     file : AudioFile
         Descriptive metadata and original audio measurements.
     settings : Settings

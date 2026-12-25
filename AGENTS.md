@@ -51,7 +51,7 @@ The owner's explicit request to commit or push is approval for the requested act
 - Annotate parameters and return types, including helpers and tests. Give NumPy arrays precise dtypes. Use Pyright strict for production and Pylance with the repository configuration. Confine missing third-party types to small checked interfaces or focused stubs. Avoid unchecked casts, broad suppressions and unexplained Any.
 - Keep functions small and names descriptive. Explain units, thresholds and calibration constants. Preserve operation order for numerical refactors. Keep mutable state local.
 - Use Pydantic v2 for boundary validation and serialization, NumPy and SciPy for numeric work. Document public APIs with NumPy-style docstrings including units, ranges, errors and examples.
-- Keep the package version separate from the JSON schema version. Preserve previous results and check the frozen fixture. Review changes to generated schema alongside the models.
+- Keep the package version separate from the JSON schema version. Before 1.0, breaking changes are allowed without backward compatibility. Document migration steps, check the frozen fixture and review generated schema changes alongside the models.
 - Add automated tests for behavioral changes. Compare algorithms with independent timing annotations. Separate tuning tracks from evaluation tracks. Report regressions and coverage honestly.
 - Keep private recordings, titles, absolute paths and local measurements outside commits and distribution archives. Use generated fixtures with clear provenance. Preserve all third-party notices.
 - Use Ruff for import order, linting and formatting. Run the quality checks in [CONTRIBUTING.md](CONTRIBUTING.md). Require clean lint, formatting and strict type checks, at least 90% line coverage of the entire production package and successful builds.
@@ -62,10 +62,16 @@ The owner's explicit request to commit or push is approval for the requested act
 
 Before drafting a commit message, inspect the exact staged diff for the authorized commit and follow the [commit-message instructions](.github/commit-message-instructions.md). Verify the icon, type, scope, imperative summary and 80-character header limit. Use a separate branch and a pull request targeting `main`.
 
+## Roadmap
+
+- Keep `ROADMAP.md` exclusively for future work. Never include release history, version numbers, release dates, completed milestones or implemented features, even if they have not shipped yet.
+- Check `main`, open pull requests (including drafts) and the current changes before updating the roadmap. Remove implemented items in the same change that implements them, without waiting for merge or release. For partial implementations, describe only the remaining work.
+- Keep shipped and unreleased outcomes in `CHANGELOG.md`. Do not assign future versions to roadmap items in documents or proposals.
+
 ## Release preparation
 
 - Increment revision counters such as `_ANALYSIS_REVISION` at most once per release cycle, across all tasks, branches and PRs. Before changing a counter, compare the latest published release tag with the current branch, index and working tree. If it has already increased, reuse that value through release preparation.
-- Summarize pending changes by outcome in the first `## Unreleased` section of `CHANGELOG.md`. Before adding an entry, check for a related one and update it in place. Combine work across tasks, commits and PRs into one concise entry per topic, including test improvements. Omit intermediate steps and work logs. Keep past releases and roadmap milestones intact.
+- Summarize pending changes by outcome in the first `## Unreleased` section of `CHANGELOG.md`. Before adding an entry, check for a related one and update it in place. Combine work across tasks, commits and PRs into one concise entry per topic, including test improvements. Omit intermediate steps and work logs. Preserve past changelog entries.
 - Use `uv run --locked python scripts/prepare_release.py X.Y.Z --dry-run` to rehearse a release from committed HEAD. Replace `X.Y.Z` with the requested package version. Uncommitted edits are outside the rehearsal.
 - For an authorized release PR, run `uv run --locked python scripts/prepare_release.py X.Y.Z` from an up-to-date `main`. This runs the checks itself, commits the tested release files on `release/X.Y.Z`, pushes the branch and opens the PR. Review the [release workflow](.github/workflows/release.yml) and [release helper](scripts/prepare_release.py) before any retry.
 - Keep the analysis schema version independent. Leave merging to the maintainer unless explicitly requested. Merging a release PR triggers publication after the main checks pass.

@@ -10,7 +10,7 @@ from typing import BinaryIO
 from pydantic import ValidationError
 
 from ._device import Device, shutdown, warmup
-from .batch import BatchBackend, BatchResult, BatchSession
+from .batch import BatchBackend, BatchResult, BatchSession, summarize_integrity
 from .models import Settings
 from .protocol import Shutdown, Warmup, requests
 
@@ -36,6 +36,7 @@ def serve(
     with ExitStack() as stack:
         stack.callback(shutdown)
         session = stack.enter_context(BatchSession())
+        totals = summarize_integrity(())
         for line in source:
             try:
                 request = requests.validate_json(line)
@@ -44,20 +45,21 @@ def serve(
                 continue
             if isinstance(request, Shutdown):
                 stack.close()
-                _reply(output, request.id)
+                _reply(output, request.id, integrity_summary=totals.model_dump(mode="json"))
                 return
             try:
                 if isinstance(request, Warmup):
                     payload: dict[str, object] = {"cuda": warmup(device, idle_timeout_s=None)}
                 else:
+                    report = session.run(
+                        request.paths, settings, workers, cache_dir, backend, device
+                    )
                     payload = {
-                        "results": [
-                            row(item)
-                            for item in session.run(
-                                request.paths, settings, workers, cache_dir, backend, device
-                            )
-                        ]
+                        "integrity_summary": report.integrity_summary.model_dump(mode="json"),
+                        "results": [row(item) for item in report],
                     }
+                    totals = summarize_integrity(report, previous=totals)
+                    del report
             except (OSError, ValueError, RuntimeError) as error:
                 _reply(output, request.id, code="execution_failed", error=str(error))
                 continue

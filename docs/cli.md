@@ -17,7 +17,7 @@ soniccontour --summary --schema
 Use `--summary` for [eight catalog fields](json.md#track-summary) per song.
 Batch output retains `path`, `track` and `error` for each input. A failed
 analysis leaves `track` null. The schema describes one successful summary.
-An MP3 with a recovered frame gap keeps its result with `error: null`.
+An input with usable audio keeps its result with `error: null`.
 Read [`track.integrity`](json.md#integrity-warnings) in full, summary and
 lighting rows. Warnings alone leave the exit status at zero.
 The flag selects a smaller output from the same analysis and cache.
@@ -69,10 +69,12 @@ soniccontour --batch "first.mp3" "second.mp3" --backend process --workers 2
 soniccontour "first.mp3" --cache-dir "/path/to/private/cache"
 ```
 
-With `--batch`, the JSON array follows input order. Each object has a `path`,
+With `--batch`, the [JSON report](json.md#batch-reports) always includes
+`integrity_summary` and the ordered `results` array. Read rows from
+`report.results` when migrating from the previous root array. Each row has a `path`,
 a `track` containing the detailed, summary or lighting result and an `error`
 set to null. For an unreadable file, `track` is null and `error` describes the
-failure. The command writes the full array and exits with status 1 if any file
+failure. The command writes the full report and exits with status 1 if any file
 failed. Invalid argument combinations exit with status 2. A single positional
 path keeps the original JSON format.
 

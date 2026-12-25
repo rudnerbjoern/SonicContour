@@ -156,9 +156,12 @@ def _payload(options: _Options) -> tuple[bytes, bool]:
                 device=options.device or "auto",
                 cache_dir=options.cache_dir,
             )
-            failed = any(item.error is not None for item in items)
-            rows = [row(item) for item in items]
-            data = json.dumps(rows, ensure_ascii=False, indent=2, allow_nan=False)
+            failed = items.integrity_summary.failed_inputs > 0
+            report = {
+                "integrity_summary": items.integrity_summary.model_dump(mode="json"),
+                "results": [row(item) for item in items],
+            }
+            data = json.dumps(report, ensure_ascii=False, indent=2, allow_nan=False)
         else:
             assert options.file is not None
             track = analyze_path(
