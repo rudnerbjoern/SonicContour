@@ -16,10 +16,12 @@ from scipy import signal
 
 from examples.generate_demo import SAMPLE_RATE, bass_break
 from soniccontour import (
+    PCMSource,
     Settings,
     _device_pipe,
     analyze,
     analyze_batch,
+    analyze_pcm,
     audio,
     prepare,
     shutdown,
@@ -51,7 +53,7 @@ def test_optional_imports(recording: Path) -> None:
         patch("soniccontour._device.find_spec", return_value=True),
     ):
         assert analyze(recording, device="cpu") == analyze(recording)
-        with accelerator("auto", automatic=True) as compute:
+        with accelerator("auto") as compute:
             assert compute is None
         with pytest.raises(ValueError, match="CUDA unavailable"):
             analyze(recording, device="cuda")
@@ -62,7 +64,7 @@ def test_optional_imports(recording: Path) -> None:
 class _Reference:
     """Supply CPU reference arrays over the same interface as the device."""
 
-    def warmup(self, *, loudness_only: bool) -> None:
+    def warmup(self) -> None:
         pass
 
     def close(self) -> None:
@@ -73,16 +75,12 @@ class _Reference:
         data: audio.AudioArray | audio.FeatureArray,
         rate: int,
         rms: float,
-        *,
-        loudness_only: bool = False,
     ) -> Output:
         if not rate:
             return np.stack(
                 [signal.correlate(row, row, method="fft")[len(row) - 1 :] for row in data]
             )
         loudness = audio.pyln.Meter(rate).integrated_loudness(data)
-        if loudness_only:
-            return float(loudness)
         y = audio.downmix(np.asarray(data, dtype=np.float32), rate, rms)
         return (
             float(loudness),
@@ -110,7 +108,7 @@ def test_device_protocol(recording: Path, tmp_path: Path) -> None:
         assert results[1].error
         with (
             patch("soniccontour._device.find_spec", return_value=True),
-            accelerator("auto", automatic=True) as run,
+            accelerator("auto") as run,
         ):
             assert (
                 analyze_file(
@@ -127,7 +125,7 @@ def test_device_failure(recording: Path) -> None:
     ):
         with pytest.raises(ValueError, match="CUDA computation failed"):
             prepare(recording, device="cuda")
-        with accelerator("cuda", automatic=False) as run:
+        with accelerator("cuda") as run:
             assert analyze_file(
                 recording,
                 Settings.model_validate({}),
@@ -135,9 +133,38 @@ def test_device_failure(recording: Path) -> None:
                 parallel=False,
                 compute=run,
                 fallback=True,
-            ) == analyze(recording)
+            ) == analyze(recording, device="cpu")
         results = analyze_batch([recording] * 2, workers=2, backend="process", device="cuda")
         assert all(r.error and "CUDA computation failed" in r.error for r in results)
+
+
+def test_auto_retries_gpu_errors_on_cpu(
+    recording: Path,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    expected = analyze(recording, device="cpu")
+    source = PCMSource(bass_break().astype(np.float32)[:, None], SAMPLE_RATE)
+    pcm = analyze_pcm(source, device="cpu")
+    cache = tmp_path / "cache"
+    with (
+        patch.dict(sys.modules, {"soniccontour._cuda": SimpleNamespace(Cuda=_Reference)}),
+        patch("soniccontour._device.find_spec", return_value=True),
+        patch.object(_Reference, "__call__", side_effect=MemoryError("full")) as compute,
+    ):
+        assert prepare(recording).analyze() == expected
+        assert analyze(recording, cache_dir=cache) == expected
+        assert analyze_pcm(source) == pcm
+        assert analyze_batch([recording], workers=1)[0].track == expected
+        monkeypatch.setattr(sys, "argv", ["soniccontour", str(recording)])
+        main()
+        assert "schema_version" in capsys.readouterr().out
+        assert compute.call_count == 5
+        with pytest.raises(ValueError, match="CUDA computation failed"):
+            analyze(recording, device="cuda", cache_dir=cache)
+        assert analyze(recording, device="cpu", cache_dir=cache) == expected
+        assert len(list(cache.glob("*.cache"))) == 1
 
 
 def test_local_correlations() -> None:
@@ -151,7 +178,7 @@ def test_local_correlations() -> None:
 
 @pytest.mark.parametrize("failure", [OSError, MemoryError])
 def test_mapping_failure(recording: Path, failure: type[Exception]) -> None:
-    expected = analyze(recording)
+    expected = analyze(recording, device="cpu")
     options = Settings.model_validate({})
     with (
         patch.object(_device_pipe, "sys", platform="win32") as pipes,
@@ -217,8 +244,10 @@ def test_real_cuda(recording: Path, tmp_path: Path) -> None:
     sf.write(short, samples[:1000], SAMPLE_RATE)
     paths = [recording, inverted, silence, short]
     cpu = analyze_batch(paths, device="cpu", workers=1)
+    assert analyze(recording) == analyze(recording, device="cuda")
     for backend in ("thread", "process"):
         actual = analyze_batch(paths, device="cuda", workers=2, backend=backend)
+        assert analyze_batch(paths, workers=2, backend=backend) == actual
         for ref, result in zip(cpu, actual, strict=True):
             assert ref.track and result.track
             a, b = ref.track, result.track

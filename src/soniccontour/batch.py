@@ -146,11 +146,9 @@ def analyze_batch(
         Processes are reused within the call. If a child fails, unfinished
         inputs are retried sequentially in the caller.
     device : {"auto", "cpu", "cuda"}
-        Auto accelerates loudness in large uncached process batches when
-        available and in smaller uncached batches after warmup(). Auto retries
-        on CPU if acceleration fails. Explicit CUDA also
-        accelerates resampling, spectra and local tempo correlations. It requires
-        the optional cuda extra. GPU results may differ slightly in rounding.
+        Auto uses the same acceleration as CUDA and retries failed GPU work
+        on CPU. Explicit CUDA requires the optional cuda extra. GPU results
+        may differ slightly in rounding.
 
     Returns
     -------
@@ -222,10 +220,7 @@ class BatchSession(ExitStack):
         device: Device,
     ) -> list[BatchResult]:
         plan = _plan(sources, workers, backend, directory)
-        automatic = plan.processes and plan.limit > 1 and directory is None and len(sources) >= 8
-        with accelerator(
-            device, automatic=automatic, small_batch=bool(sources) and directory is None
-        ) as compute:
+        with accelerator(device) as compute:
             try:
                 return self._run_batch(sources, plan, options, directory, compute, device == "auto")
             except BaseException:

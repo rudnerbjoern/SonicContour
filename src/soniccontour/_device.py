@@ -15,7 +15,7 @@ if TYPE_CHECKING:
 
 type Device = Literal["auto", "cpu", "cuda"]
 type Compute = Callable[[AudioArray | FeatureArray, int, float], Output]
-type Output = tuple[float | None, AudioArray, AudioArray] | FeatureArray | float | None
+type Output = tuple[float | None, AudioArray, AudioArray] | FeatureArray
 _ERRORS = (ImportError, OSError, RuntimeError, ValueError, MemoryError)
 _IDLE_SECONDS = 60.0
 
@@ -31,7 +31,6 @@ class _Worker:
         self.pool = ThreadPoolExecutor(max_workers=1, thread_name_prefix="soniccontour-cuda")
         self.cuda: Cuda | None = None
         self.warmed = False
-        self.full = False
         self.prime_failed = False
 
     def initialize(self, device: Device, prime: bool) -> bool:
@@ -40,11 +39,10 @@ class _Worker:
                 from ._cuda import Cuda
 
                 self.cuda = Cuda()
-            if prime and (not self.warmed or (device == "cuda" and not self.full)):
-                self.cuda.warmup(loudness_only=device == "auto")
+            if prime and not self.warmed:
+                self.cuda.warmup()
                 self.prime_failed = False
                 self.warmed = True
-                self.full = device == "cuda"
             return True
         except _ERRORS as error:
             if prime:
@@ -55,12 +53,10 @@ class _Worker:
                 ) from error
             return False
 
-    def compute(
-        self, data: "AudioArray | FeatureArray", rate: int, rms: float, hybrid: bool
-    ) -> Output:
+    def compute(self, data: "AudioArray | FeatureArray", rate: int, rms: float) -> Output:
         assert self.cuda is not None
         try:
-            return self.cuda(data, rate, rms, loudness_only=hybrid)
+            return self.cuda(data, rate, rms)
         except _ERRORS as error:
             raise DeviceError(f"CUDA computation failed: {error}") from error
 
@@ -95,7 +91,11 @@ class _Runtime:
                 self.worker = _Worker()
             if prime:
                 self.timeout = timeout
-            ready = self.worker.pool.submit(self.worker.initialize, device, prime)
+            if self.worker.warmed:
+                ready: Future[bool] = Future()
+                ready.set_result(True)
+            else:
+                ready = self.worker.pool.submit(self.worker.initialize, device, prime)
             self.users += 1
             return self.worker, ready
 
@@ -144,28 +144,32 @@ class _Runtime:
 _runtime = _Runtime()
 
 
-def _eligible(device: Device, automatic: bool) -> bool:
+def cuda_memory() -> tuple[int, int]:
+    """Return total VRAM and the running worker's startup pool limit in bytes."""
+    with _runtime.condition:
+        worker = _runtime.worker
+        if worker is None or worker.cuda is None or not worker.warmed:
+            raise RuntimeError("CUDA worker is not ready.")
+        return worker.cuda.total_bytes, worker.cuda.pool_limit_bytes
+
+
+def _eligible(device: Device) -> bool:
     if device not in ("auto", "cpu", "cuda"):
         raise ValueError("device must be auto, cpu or cuda.")
-    return device == "cuda" or (device == "auto" and automatic and find_spec("cupy") is not None)
+    return device == "cuda" or (device == "auto" and find_spec("cupy") is not None)
 
 
 @contextmanager
-def accelerator(
-    device: Device, *, automatic: bool, small_batch: bool = False
-) -> Generator[Compute | None, None, None]:
-    """Reuse the worker across calls, including explicitly warmed small batches."""
-    if device == "auto" and small_batch:
-        with _runtime.condition:
-            automatic = automatic or bool(_runtime.worker and _runtime.worker.warmed)
-    if not _eligible(device, automatic):
+def accelerator(device: Device) -> Generator[Compute | None, None, None]:
+    """Share the same CUDA operations for automatic and explicit GPU analysis."""
+    if not _eligible(device):
         yield None
         return
     worker, ready = _runtime.acquire(device)
     try:
 
         def execute(data: "AudioArray | FeatureArray", rate: int, rms: float) -> Output:
-            future = worker.pool.submit(worker.compute, data, rate, rms, device == "auto")
+            future = worker.pool.submit(worker.compute, data, rate, rms)
             try:
                 return future.result()
             except BaseException:
@@ -208,8 +212,8 @@ def warmup(
     Parameters
     ----------
     device : {"auto", "cpu", "cuda"}
-        Auto primes loudness and permits CPU fallback. CUDA requires a GPU
-        and also primes resampling, spectra and local tempo kernels. CPU is a no-op.
+        Auto and CUDA prime loudness, resampling, spectra and local tempo kernels.
+        Auto permits CPU fallback. CUDA requires a GPU. CPU is a no-op.
     background : bool
         Return a future immediately. Call its result() to wait or receive errors.
     idle_timeout_s : float or None
@@ -238,7 +242,7 @@ def warmup(
         or not 0 < idle_timeout_s <= threading.TIMEOUT_MAX
     ):
         raise ValueError("idle_timeout_s must be a positive supported timeout or None.")
-    if not _eligible(device, True):
+    if not _eligible(device):
         completed: Future[bool] = Future()
         completed.set_result(False)
         return completed if background else False

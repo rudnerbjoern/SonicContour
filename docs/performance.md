@@ -1,5 +1,8 @@
 # Faster offline analysis
 
+For a reproducible CPU and GPU comparison across computers, run the
+[hardware benchmark](benchmarks.md) and open the [results table](../benchmarks/README.md).
+
 Use a saved `Track` for playback. Prepare a recording once when adjusting detection
 settings, or enable a disk cache for repeated runs with the same options.
 
@@ -42,7 +45,7 @@ snapshot = prepare("song.mp3", device="cpu")
 
 | Device | Behavior |
 | --- | --- |
-| `auto` (default) | Try GPU loudness measurement for uncached process batches of at least eight files with more than one worker, or any uncached batch after a successful warm-up. Keep the remaining analysis on CPU. Use CPU when CUDA is unavailable or fails. |
+| `auto` (default) | Try the same GPU operations as `cuda` for every recording, including single inputs and small batches. Use CPU if initialization fails and retry an affected recording on CPU if a GPU operation fails. |
 | `cpu` | Use the original CPU implementation throughout. |
 | `cuda` | Require CUDA. Accelerate loudness, downmix, resampling, rhythm and tonal spectra, and groups of equal-length local tempo autocorrelations. Keep decoding, edge windows, scoring and serialization on CPU. |
 
@@ -52,16 +55,24 @@ numerical operations run. Calls in one Python process share a GPU execution thre
 and a bounded memory pool. Prepared snapshots keep CPU features and require no live GPU
 for subsequent threshold changes.
 
-GPU use requires at least 1 GiB free at initialization. The CuPy memory pool
-uses at most two thirds of initially free memory, capped at 3.75 GiB. Driver
-and FFT allocations may need more. Long recordings can exceed this budget.
+Each CUDA worker checks free GPU memory at startup and requires at least
+1 GiB free. On Windows, when the NVIDIA Management Library is available,
+the worker uses the lower of CUDA's free memory and the driver's device-wide
+reading for the same GPU. Otherwise it uses CUDA's reading alone.
+
+The CuPy pool can grow to two thirds of that free memory. For example, a
+6 GiB card with 4.5 GiB free gets a 3 GiB pool limit. With 7.5 GiB free,
+the limit is 5 GiB. The remaining third leaves room for the desktop, other
+applications, the driver and FFT workspaces. This is a startup budget.
+Later allocations by other applications or long recordings can still exhaust
+memory. After `shutdown()` or idle expiry, the next worker checks again.
 Explicit CUDA mode reports initialization errors before processing and
 individual computation failures as file errors in batches.
 
 The first run can compile kernels. Compare repeated runs including transfers,
 worker startup and shutdown. A shared GPU can become the bottleneck when
-every file sends full spectra through it. The automatic path limits transfers
-to the native samples and loudness result. Small floating-point differences
+every file sends full spectra through it. Auto selects by availability and
+does not time the devices to choose the faster one. Small floating-point differences
 can affect rounded energy values. Choose `cpu` for CPU reproducibility.
 CPU and CUDA cache keys are separate. The analysis JSON schema is unchanged.
 
@@ -105,16 +116,15 @@ parallel, consider `workers=1` for each call. CPU process pools live for one
 batch call. GPU reuse works across calls in the same process, including
 calls from different threads. Separate CLI invocations do not share a worker.
 
-`warmup()` runs synthetic 44.1 and 48 kHz stereo samples through the loudness
-path. It returns `True` when CUDA is ready or `False` for CPU fallback.
-`warmup("cuda")` requires CUDA and primes the extra spectral and tempo
-operations. Select `device="cuda"` on the analysis calls as well to use them.
-Other shapes and rates may require further initialization. Warm-up does not
-change single-track defaults or override explicit CPU selection.
+`warmup()` and `warmup("cuda")` prime loudness, resampling, spectra and local
+tempo operations using synthetic inputs. Both return `True` when CUDA is ready.
+If initialization fails, `warmup()` returns `False` and `warmup("cuda")` raises
+`ValueError`. Other shapes and rates may require further initialization.
+Warm-up is optional and never overrides explicit CPU selection.
 
 The default idle timeout is 60 seconds after the last GPU call finishes.
 Pass `idle_timeout_s=None` to retain resources across longer pauses.
-After timeout or shutdown, the usual automatic size thresholds apply again.
+After timeout or shutdown, the next Auto or CUDA call can start a fresh GPU worker.
 `shutdown()` waits for active calls and frees the library's GPU pool and plans.
 It is process-wide. If several jobs share the worker, call it when all have
 finished. The driver context and CuPy kernel cache may outlive the worker.

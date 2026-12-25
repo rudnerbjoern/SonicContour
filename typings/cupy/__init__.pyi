@@ -36,7 +36,11 @@ class _Runtime:
 class _Compiler:
     CompileException: type[Exception]
 
+class _Device:
+    pci_bus_id: str
+
 class _Cuda:
+    Device: type[_Device]
     compiler: _Compiler
     runtime: _Runtime
     MemoryPool: type[_Pool]

@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- Auto now tries the same CUDA operations as explicit GPU mode for single inputs and batches, including decoded PCM. It falls back to CPU if CUDA is unavailable or fails. Tests cover GPU equivalence, CPU retry and cache separation.
+- Size the CUDA memory pool from free GPU memory at startup, leaving at least one third outside the pool. Windows also checks device-wide availability when supported. Tests cover smaller GPUs and missing driver information.
+- Compare computers with one PCM benchmark covering up to 128 inputs per batch and four-hour CUDA inputs. The benchmark compares worker limits on identical inputs and reports the fastest tested limit per mode. Tests check repeatability, resource limits and report validation.
+
 ## 0.6.0 — 2026-12-23
 
 - Analyze decoded mono or stereo float32 audio with `PCMSource`, `analyze_pcm()`, `prepare_pcm()` and `analyze_pcm_batch()`. Process batches can reuse caller-owned shared memory. Tests compare complete file and PCM results and check memory ownership and CPU fallback.

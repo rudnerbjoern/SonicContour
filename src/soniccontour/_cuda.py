@@ -2,6 +2,7 @@
 """Optional CuPy kernels for native loudness, resampling, spectra and local tempo."""
 
 import math
+import sys
 
 import cupy as cp  # pyright: ignore[reportMissingModuleSource]
 import cupyx.scipy.signal as signal  # pyright: ignore[reportMissingModuleSource]
@@ -9,9 +10,8 @@ import numpy as np
 import pyloudnorm as pyln
 
 from ._device import Output
+from ._gpu_memory import pool_limit, windows_free
 from .audio import CHROMA_FPS, FPS, RATE, AudioArray, FeatureArray
-
-_GIB = 1024**3
 
 
 def device_name() -> str:
@@ -69,40 +69,35 @@ class Cuda:
     """Own a bounded device memory pool on the session's dedicated thread."""
 
     def __init__(self) -> None:
-        free, _ = cp.cuda.runtime.memGetInfo()
-        if free < _GIB:
-            raise RuntimeError("Less than 1 GiB of free GPU memory.")
+        free, self.total_bytes = cp.cuda.runtime.memGetInfo()
+        # On Windows, CUDA can report more than the device-wide free VRAM.
+        driver_free = windows_free(cp.cuda.Device().pci_bus_id) if sys.platform == "win32" else None
+        self.pool_limit_bytes = pool_limit(free, driver_free)
         self.pool = cp.cuda.MemoryPool()
-        # Leave headroom for driver and FFT workspaces outside the pool.
-        self.pool.set_limit(size=min(15 * _GIB // 4, free * 2 // 3))
+        self.pool.set_limit(size=self.pool_limit_bytes)
         cp.fft.config.get_plan_cache().set_size(4)
 
     def close(self) -> None:
         cp.fft.config.get_plan_cache().clear()
         self.pool.free_all_blocks()
 
-    def warmup(self, *, loudness_only: bool) -> None:
+    def warmup(self) -> None:
         """Prime common music rates with synthetic stereo and one full tempo window."""
         for rate in (44100, 48000):
             samples = np.zeros((rate, 2), dtype=np.float32)
             samples[0] = 0.1
-            self(samples, rate, 0.1 / math.sqrt(rate), loudness_only=loudness_only)
-        if not loudness_only:
-            # Default local tempo windows span 5.6 seconds on the 100 Hz grid.
-            self(np.zeros((1, 560), dtype=np.float64), 0, 0.0, loudness_only=False)
+            self(samples, rate, 0.1 / math.sqrt(rate))
+        # Default local tempo windows span 5.6 seconds on the 100 Hz grid.
+        self(np.zeros((1, 560), dtype=np.float64), 0, 0.0)
 
-    def __call__(
-        self, data: AudioArray | FeatureArray, rate: int, rms: float, *, loudness_only: bool
-    ) -> Output:
+    def __call__(self, data: AudioArray | FeatureArray, rate: int, rms: float) -> Output:
         try:
             with cp.cuda.using_allocator(self.pool.malloc):
-                return self._run(data, rate, rms, loudness_only)
+                return self._run(data, rate, rms)
         except cp.cuda.compiler.CompileException as error:
             raise RuntimeError("CUDA kernel compilation failed.") from error
 
-    def _run(
-        self, data: AudioArray | FeatureArray, rate: int, rms: float, loudness_only: bool
-    ) -> Output:
+    def _run(self, data: AudioArray | FeatureArray, rate: int, rms: float) -> Output:
         samples = cp.asarray(data, blocking=True)
         if not rate:
             width = data.shape[1]
@@ -110,8 +105,6 @@ class Cuda:
             ac = cp.fft.irfft(freq * freq.conj(), n=2 * width)
             return np.asarray(ac[:, :width].get(), dtype=np.float64)
         loudness = _loudness(samples, rate)
-        if loudness_only:
-            return loudness
         mono = samples[:, 0]
         if data.shape[1] == 2:
             mid = (mono + samples[:, 1]) * 0.5
