@@ -5,6 +5,10 @@ in temporary directories and use a saved JSON example for playback queries.
 
 | Module | What it checks |
 | --- | --- |
+| [test_tempo_clock.py](test_tempo_clock.py) | Pulse timing across breaks, quiet offbeats, brief changes and returns, nonlinear ramps and unmetered controls |
+| [test_tempo_benchmark.py](test_tempo_benchmark.py), [test_tempo_metrics.py](test_tempo_metrics.py) | Reproducible inputs, event matching, coverage and error measures |
+| [test_tempo_comparison.py](test_tempo_comparison.py), [test_tempo_dataset.py](test_tempo_dataset.py) | Estimator isolation, shared inputs, annotation formats and split boundaries |
+| [test_tempo_diagnostics.py](test_tempo_diagnostics.py) | Controlled changes, candidate agreement, private selection and device comparisons |
 | [test_tempo_candidates.py](test_tempo_candidates.py) | Fast and slow drum accents, ambiguous pulses, tempo options and sustained changes |
 | [test_contours.py](test_contours.py) | Nonlinear tempo schedules, stable and stepped pulses, sustained energy movement and playback after export |
 | [test_signals.py](test_signals.py) | Energy thresholds, bass interruptions, ramps, tempo changes and key modulation |
@@ -40,6 +44,15 @@ The rise from 6 to 6.75 remains below the one-level detection threshold even
 though the calibrated difference is 1.275. Relative intensity uses the original
 measurements. A generated MP3 with a step and a ramp checks transition timing,
 saved playback positions and integer lighting stages.
+
+## Tempo changes
+
+A 120 BPM click train rises to 124 BPM for five seconds and returns to
+120 BPM. Automatic detection must report all three sections. An explicit
+seven-second minimum or a 4% threshold rejects the excursion. A separate
+nonlinear ramp from 103 to 139 BPM checks both boundaries within two
+seconds and the midpoint within 1 BPM. The [tempo benchmark](../docs/tempo-benchmark.md)
+keeps historical eligibility labels fixed when detector defaults change.
 
 ## Equivalent counting rates
 

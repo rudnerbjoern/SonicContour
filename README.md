@@ -45,6 +45,22 @@ compatible driver and install the extra in the same environment.
 python -m pip install "soniccontour[cuda]"
 ```
 
+## Upgrading from 0.6
+
+SonicContour 0.7.0 can follow a short tempo change and the return to the
+original pulse. The longest stable section supplies the catalog BPM.
+For the rate at a specific point, use `track.at(time_s).bpm`.
+
+Two changes affect integrations. See the [upgrade guide][upgrade] for examples.
+
+- **Tempo settings.** Accept `null` for `settings.tempo_percent` and
+  `settings.tempo_seconds` in new JSON exports. To keep the earlier limits,
+  pass `--tempo-percent 5 --tempo-seconds 8`.
+- **Batch imports.** Read CLI rows from `results` and totals from
+  `integrity_summary`. Python batch calls return an iterable `BatchReport`.
+
+Existing analysis files still load. Reanalyze a recording to update its estimates.
+
 ## Supported audio
 
 Analyze mono or stereo **MP3, WAV, FLAC, AIFF and Ogg Vorbis** recordings.
@@ -88,8 +104,8 @@ different calculations, so the passage score can be lower than the track score.
 soniccontour --batch "first.flac" "second.wav" --summary -o library.json
 ```
 
-Read `integrity_summary` for import totals and `results` for individual files.
-Each entry contains the path, a summary and an error field. The batch keeps
+In the [batch report][batch-report], read `integrity_summary` for import totals.
+Each row in `results` contains `path`, `track` and `error`. The batch keeps
 input order and reports unreadable files individually. Use
 [Python to scan a folder][python-api-build-a-music-library] or
 [cache previous analyses][performance-optional-result-cache]
@@ -222,6 +238,7 @@ in the receiving application.
 - [Compare hardware benchmarks][hardware-results] · [Run the same test on your computers][hardware-guide]
 - [Command line][cli] · [Python API][python-api] · [JSON fields][json] · [Schema][src-soniccontour-track.schema.json]
 - [djay Pro, OSC and lighting][djay-osc] · [Runnable examples][examples]
+- [Evaluate tempo estimates][tempo-benchmark] · [Compare labeled datasets][tempo-datasets]
 - [Algorithms and limits][algorithms] · [Architecture][architecture] · [Acceptance tests][tests-readme]
 - [Contributing and checks][contributing] · [Security][security] · [Roadmap][roadmap] · [Changelog][changelog]
 
@@ -232,6 +249,10 @@ SonicContour is licensed under the [GNU General Public License, version 3 only][
 [license]: https://github.com/rudnerbjoern/SonicContour/blob/main/LICENSE
 [python-api]: https://github.com/rudnerbjoern/SonicContour/blob/main/docs/python-api.md
 [listening]: https://github.com/rudnerbjoern/SonicContour/blob/main/docs/listening.md
+[upgrade]: https://github.com/rudnerbjoern/SonicContour/blob/main/docs/json.md#upgrading
+[batch-report]: https://github.com/rudnerbjoern/SonicContour/blob/main/docs/json.md#batch-reports
+[tempo-benchmark]: https://github.com/rudnerbjoern/SonicContour/blob/main/docs/tempo-benchmark.md
+[tempo-datasets]: https://github.com/rudnerbjoern/SonicContour/blob/main/docs/tempo-datasets.md
 [json-file]: https://github.com/rudnerbjoern/SonicContour/blob/main/docs/json.md#file
 [json-integrity]: https://github.com/rudnerbjoern/SonicContour/blob/main/docs/json.md#integrity-warnings
 [python-api-build-a-music-library]: https://github.com/rudnerbjoern/SonicContour/blob/main/docs/python-api.md#build-a-music-library

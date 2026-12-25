@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>SonicContour · Offline music analysis for Python</title>
-  <meta name="description" content="Analyze tempo, musical key and energy in MP3, WAV, FLAC, AIFF and Ogg Vorbis recordings. Hear an original house track, explore the energy curve and get started with the CLI or Python API.">
+  <meta name="description" content="Track tempo changes, key and energy offline. Explore an interactive demo, analyze a song in Python or import a library with the CLI and review audio integrity warnings.">
   <meta name="theme-color" content="#0c1016">
   <link rel="icon" href="./icon.svg">
   <link rel="stylesheet" href="./style.css">
@@ -92,6 +92,27 @@
       </div>
       <noscript><p>Play the <a href="./demo.mp3">generated MP3</a> in your audio player.</p></noscript>
     </section>
+    <section id="release" aria-labelledby="release-heading">
+      <p class="eyebrow">SonicContour $version</p>
+      <h2 id="release-heading">Follow tempo changes and check imports</h2>
+      <div class="examples">
+        <div>
+          <h3>Which BPM belongs in the catalog?</h3>
+          <p>When a steady beat speeds up briefly and returns, the longest stable
+            section sets the catalog BPM. Use <code>track.at(12).bpm</code> to check
+            the tempo 12 seconds into the recording, even during a gradual change.</p>
+        </div>
+        <div>
+          <h3>Which files need attention?</h3>
+          <p>Check <code>integrity_summary</code> for failed and warned inputs.
+            A recording with a damaged ending can still yield a usable analysis.
+            Inspect <code>track.integrity</code> for details before relying on its duration.</p>
+        </div>
+      </div>
+      <p class="upgrade">Upgrading from 0.6? Allow <code>null</code> for automatic tempo thresholds
+        and read batch rows from <code>results</code>.
+        <a href="https://github.com/rudnerbjoern/SonicContour/blob/main/docs/json.md#upgrading">Read the upgrade guide ↗</a></p>
+    </section>
     <section id="start">
       <p class="eyebrow">Quick start</p>
       <h2>Analyze your first track</h2>
@@ -105,18 +126,20 @@ soniccontour "SonicContour - $title.mp3" --summary</code></pre>
       <div class="examples">
         <div>
           <h3>One track in Python</h3>
-          <p>Read the tempo, key and energy from the same recording.</p>
+          <p>Compare the catalog BPM with the tempo at 12 seconds.</p>
           <pre tabindex="0"><code><span>from</span> soniccontour <span>import</span> analyze
 
 track = analyze(<em>"SonicContour - $title.mp3"</em>)
 entry = track.summary()
-print(entry.bpm, entry.key, entry.energy)</code></pre>
+print(entry.bpm, entry.key, entry.energy)
+print(track.at(12).bpm)</code></pre>
         </div>
         <div>
           <h3>A collection from the CLI</h3>
           <p>Mix MP3, WAV, FLAC, AIFF and Ogg Vorbis files in one batch.</p>
           <pre tabindex="0"><code>soniccontour --batch "first.flac" "second.wav" --summary -o library.json</code></pre>
-          <p>Omit <code>--summary</code> to keep the timeline and all detected changes. The original files stay untouched.</p>
+          <p>Open <code>library.json</code> and check each row in <code>results</code>
+            for a track or an error. Omit <code>--summary</code> to keep the timeline.</p>
         </div>
       </div>
     </section>
@@ -125,7 +148,7 @@ print(entry.bpm, entry.key, entry.energy)</code></pre>
       <h2>Analyze music with NVIDIA CUDA</h2>
       <p>Use your GPU for loudness measurement, stereo downmix, resampling,
         rhythm and key spectra, and local tempo calculations. With a CUDA 13
-        compatible NVIDIA driver, install the optional package and try the demo.</p>
+        compatible NVIDIA driver on Windows or Linux, install the optional package and try the demo.</p>
       <pre tabindex="0"><code>python -m pip install "soniccontour[cuda]"
 soniccontour "SonicContour - $title.mp3" --device cuda --summary</code></pre>
       <p>In Python, pass <code>device="cuda"</code> to <code>analyze</code>,
@@ -147,6 +170,9 @@ soniccontour "SonicContour - $title.mp3" --device cuda --summary</code></pre>
         <a href="https://github.com/rudnerbjoern/SonicContour/blob/main/docs/algorithms.md">Analysis methods <span>↗</span></a>
         <a href="https://github.com/rudnerbjoern/SonicContour/blob/main/docs/performance.md">Batch processing <span>↗</span></a>
         <a href="https://github.com/rudnerbjoern/SonicContour/blob/main/docs/listening.md">Local listening room <span>↗</span></a>
+        <a href="https://github.com/rudnerbjoern/SonicContour/blob/main/docs/tempo-benchmark.md">Tempo benchmark <span>↗</span></a>
+        <a href="https://github.com/rudnerbjoern/SonicContour/blob/main/docs/worker.md">Persistent worker <span>↗</span></a>
+        <a href="https://github.com/rudnerbjoern/SonicContour/blob/main/CHANGELOG.md">Release notes <span>↗</span></a>
       </div>
       <p>For the listening room and virtual stage, extract the source archive
         from the <a href="https://github.com/rudnerbjoern/SonicContour/releases/latest">latest GitHub release</a>.

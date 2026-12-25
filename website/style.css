@@ -77,14 +77,17 @@ dl div:last-child dd { color: var(--mint) }
 #seek { opacity: 0; cursor: pointer; margin: 0 }
 .caption { justify-content: space-between; gap: 10px; flex-wrap: wrap }
 .caption a { white-space: nowrap }
-#start, #cuda, #guides { padding-top: 80px }
+#release, #start, #cuda, #guides { padding-top: 80px }
+#release .examples p { margin-top: 10px }
+.upgrade { margin-top: 24px; padding: 14px 20px; border-left: 3px solid var(--mint); background: #131a24 }
+.upgrade a { white-space: nowrap }
+#release code, #start p code { overflow-wrap: anywhere }
 h2 { font-size: clamp(1.9rem, 3.5vw, 2.7rem); letter-spacing: -.045em; line-height: 1.2 }
 #start p, #cuda p, #guides p { max-width: 74ch; margin-block: 12px }
-pre { padding: 20px; background: #131a24; border: 1px solid var(--line); border-radius: 12px; overflow-x: auto }
+pre { white-space: pre-wrap; overflow-wrap: anywhere; padding: 20px; background: #131a24; border: 1px solid var(--line); border-radius: 12px; overflow-x: auto }
 code { font: .9rem/1.65 Consolas, "Liberation Mono", monospace; color: #dce5f6 }
 code span { color: #c3adff }
 .examples, .guides { display: grid; gap: 30px; grid-template-columns: repeat(2, minmax(0, 1fr)); margin-top: 30px }
-.examples pre { white-space: pre-wrap; overflow-wrap: anywhere }
 .guides { grid-template-columns: repeat(3, 1fr); gap: 0 32px; margin-bottom: 24px }
 .guides a { display: flex; justify-content: space-between; padding: 14px 0; border-top: 1px solid var(--line); color: var(--ink) }
 .guides span { color: var(--mint) }
@@ -98,6 +101,7 @@ footer .brand { font-size: 1rem }
   .player { flex-wrap: wrap }
   dl { width: 100%; justify-content: space-between }
   .guides { grid-template-columns: repeat(2, 1fr) }
+  .examples { grid-template-columns: minmax(0, 1fr) }
 }
 @media (max-width: 660px) {
   nav, footer { gap: 14px; min-height: 64px; font-size: .84rem }
@@ -117,8 +121,8 @@ footer .brand { font-size: 1rem }
   .sections { margin-top: 14px }
   .sections button { font-size: clamp(.61rem, 2.85vw, .81rem); min-height: 40px }
   .plot { height: 90px; margin-bottom: 14px }
-  .examples, .guides { grid-template-columns: minmax(0, 1fr) }
-  #start, #cuda, #guides { padding-top: 44px }
+  .guides { grid-template-columns: minmax(0, 1fr) }
+  #release, #start, #cuda, #guides { padding-top: 44px }
   pre { font-size: .8rem; padding: 14px }
   footer { flex-wrap: wrap; padding-block: 18px }
 }

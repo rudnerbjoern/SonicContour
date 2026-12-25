@@ -125,9 +125,13 @@ Select a timestamp to jump to the beginning or **Listen** to hear the lead-in. C
 
 ## Check the tempo
 
-By default, the BPM summary shows the detected tempo. When the analyzer finds
-other plausible estimates, it lists them below the main value. To try a known
-tempo, enter a number from 30 to 300 in **Fixed BPM** and press **Reanalyze**.
+**Main BPM** shows the catalog tempo. On a track with tempo changes, it
+comes from the longest stable section. Compare it with the live BPM during
+a short change or a gradual slowdown. The main value stays fixed as you
+seek. Other plausible counting rates appear below it when available.
+
+To try a known tempo, enter a number from 30 to 300 in **Fixed BPM** and
+press **Reanalyze**.
 Decimals are allowed. The summary labels your value as fixed. This uses one
 tempo for the whole recording, including the beat-based duration thresholds,
 and keeps your position and marks. Clear the field and press **Reanalyze**
