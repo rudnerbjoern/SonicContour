@@ -74,7 +74,9 @@ worker startup and shutdown. A shared GPU can become the bottleneck when
 every file sends full spectra through it. Auto selects by availability and
 does not time the devices to choose the faster one. Small floating-point differences
 can affect rounded energy values. Choose `cpu` for CPU reproducibility.
-CPU and CUDA cache keys are separate. The analysis JSON schema is unchanged.
+CPU and CUDA cache keys are separate. Both devices use the same
+[analysis format](json.md). To compare the tempo decisions on identical
+audio, use the [tempo benchmark](tempo-benchmark.md).
 
 ## Import a library in chunks
 

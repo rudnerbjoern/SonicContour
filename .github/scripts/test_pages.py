@@ -2,6 +2,7 @@
 """Check the exact static site payload without publishing to GitHub."""
 
 from html.parser import HTMLParser
+from importlib.metadata import version
 from pathlib import Path
 
 import pytest
@@ -36,6 +37,7 @@ def test_project_page(tmp_path: Path) -> None:
         "demo.json",
     }
     track = Track.from_json((output / "demo.json").read_bytes())
+    assert track.settings.tempo_percent is None and track.settings.tempo_seconds is None
     assert track.file.name == "demo.mp3"
     assert track.file.title == "Neon Tides"
     assert track.file.duration_s == pytest.approx(60, abs=0.05)
@@ -77,11 +79,19 @@ def test_project_page(tmp_path: Path) -> None:
     assert 'soniccontour "SonicContour - Neon Tides.mp3" --summary' in html
     assert 'analyze(<em>"SonicContour - Neon Tides.mp3"</em>)' in html
     repo = "https://github.com/rudnerbjoern/SonicContour/blob/main/"
+    assert f"SonicContour {version('soniccontour')}" in html
+    assert "integrity_summary" in html and "<code>results</code>" in html
+    assert repo + "docs/json.md#upgrading" in links.targets
+    assert repo + "docs/tempo-benchmark.md" in links.targets
     for target in links.targets:
         if target.startswith("#"):
             assert target[1:] in links.ids
         elif target.startswith(repo):
-            assert (Path(__file__).resolve().parents[2] / target.removeprefix(repo)).is_file()
+            name, _, anchor = target.removeprefix(repo).partition("#")
+            document = Path(__file__).resolve().parents[2] / name
+            assert document.is_file()
+            if anchor:
+                assert f"## {anchor}" in document.read_text(encoding="utf-8").lower().splitlines()
         elif not target.startswith("https://"):
             assert target.startswith("./") and (output / target).exists()
     with pytest.raises(FileExistsError):

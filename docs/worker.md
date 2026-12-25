@@ -92,9 +92,13 @@ to exit. Unexpected EOF before a reply means the request is unconfirmed.
 
 ## Scheduling and clients
 
-Choose the [CLI settings](cli.md) once at startup. Omit `--summary` for full
-tracks or use `--lighting` for controls. A single input, `--batch`, `--schema`
-and `--output` are incompatible with `--serve`.
+Choose the [CLI settings](cli.md) once at startup. Automatic tempo limits
+apply to every request unless you specify numeric overrides. For the earlier
+step limits, start the worker with `--tempo-percent 5 --tempo-seconds 8`.
+See [Upgrading](json.md#upgrading) for the new batch totals.
+
+Omit `--summary` for full tracks or use `--lighting` for controls. A single
+input, `--batch`, `--schema` and `--output` are incompatible with `--serve`.
 
 Warm-up is optional. Send it early to overlap GPU startup with file discovery.
 Successful warm-up keeps CUDA ready until shutdown, including across long

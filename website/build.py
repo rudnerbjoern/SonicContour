@@ -5,6 +5,7 @@ import argparse
 from functools import partial
 from html import escape
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
+from importlib.metadata import version
 from math import exp, sin
 from pathlib import Path
 from string import Template
@@ -88,6 +89,7 @@ def build(output: Path) -> None:
     duration = summary.duration_s
     template = Template((_ASSETS / "index.html").read_text(encoding="utf-8"))
     html = template.substitute(
+        version=escape(version("soniccontour")),
         contours=_contours(),
         curve=_curve(track),
         bpm=f"{summary.bpm:g}" if summary.bpm else "—",

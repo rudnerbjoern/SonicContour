@@ -1,7 +1,11 @@
 # Evaluate tempo estimates
 
 From the repository root, synchronize the locked development environment with
-`uv sync --locked`. The two suites run offline once the environment is ready.
+`uv sync --locked`. Both commands below run offline once the environment is ready.
+The smoke suite checks a small sample. Use the synthetic suite to compare
+[automatic tempo detection](algorithms.md#isolated-pulses-and-tempo-changes)
+against scheduled beats, steps and ramps. Historical eligibility thresholds
+stay fixed for comparisons across releases.
 
 ```sh
 uv run --locked python -m benchmarks.tempo --suite smoke --device cpu

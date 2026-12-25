@@ -15,8 +15,9 @@ soniccontour --summary --schema
 ```
 
 Use `--summary` for [eight catalog fields](json.md#track-summary) per song.
-Batch output retains `path`, `track` and `error` for each input. A failed
-analysis leaves `track` null. The schema describes one successful summary.
+In a [batch report](json.md#batch-reports), each row in `results` retains
+`path`, `track` and `error`. A failed analysis leaves `track` null.
+The schema describes one successful summary.
 An input with usable audio keeps its result with `error: null`.
 Read [`track.integrity`](json.md#integrity-warnings) in full, summary and
 lighting rows. Warnings alone leave the exit status at zero.
@@ -76,7 +77,8 @@ a `track` containing the detailed, summary or lighting result and an `error`
 set to null. For an unreadable file, `track` is null and `error` describes the
 failure. The command writes the full report and exits with status 1 if any file
 failed. Invalid argument combinations exit with status 2. A single positional
-path keeps the original JSON format.
+path returns one result directly. See [Upgrading](json.md#upgrading) for
+an example that reads both old and new batch files.
 
 Use `--device cuda` to request [NVIDIA acceleration](performance.md#nvidia-cuda)
 for one file or a batch, or `--device cpu` to keep CPU arithmetic. The default
@@ -120,7 +122,12 @@ Use summaries for catalogs only.
 | `--tempo-percent` | `tempo_percent` | auto | Minimum deviation in percent, 2.5 for fitted pulses and 5 otherwise |
 | `--tempo-seconds` | `tempo_seconds` | auto | Minimum hold in seconds, 3 for fitted pulses and 8 otherwise |
 
-Choose at most one of `--bpm` and `--bpm-range`. To keep the earlier step thresholds, pass `--tempo-percent 5 --tempo-seconds 8`. A range is a preference and allows other tempos when the evidence warrants them. A fixed BPM disables tempo change detection. Beat-based thresholds use that tempo. The [energy windows](algorithms.md#energy) can group double-time beats in pairs. Use the tempo of the source recording before playback speed adjustments.
+Omit either threshold flag to let SonicContour choose that limit. The flags
+accept numbers only. To keep the previous step limits, pass
+`--tempo-percent 5 --tempo-seconds 8`. These settings also affect the
+[minimum change and duration for ramps](algorithms.md#continuous-tempo-motion).
+
+Choose at most one of `--bpm` and `--bpm-range`. A range is a preference and allows other tempos when the evidence warrants them. A fixed BPM disables tempo change detection. Beat-based thresholds use that tempo. The [energy windows](algorithms.md#energy) can group double-time beats in pairs. Use the tempo of the source recording before playback speed adjustments.
 
 All numeric settings must be finite and positive. The persistence threshold must be at least the minimum effect duration. The beat counts govern detection. Public positions and durations remain in seconds.
 

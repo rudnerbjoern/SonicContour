@@ -111,6 +111,10 @@ See [memory and device behavior](performance.md#decoded-inputs).
 
 ## Build a music library
 
+Both `analyze_batch()` and `analyze_pcm_batch()` return a `BatchReport`.
+Existing loops over the return value still work. For a tuple of rows, use
+`report.results`. See [Upgrading](json.md#upgrading) for the CLI equivalent.
+
 ```python
 from pathlib import Path
 from soniccontour import analyze_batch
@@ -226,6 +230,10 @@ Both step thresholds now default to `None` for [automatic selection](algorithms.
 `track.bpm.main` gives the main pulse. For tracks with steps or continuous ramps this is the BPM of the longest stable section. `track.bpm.average` includes the time spent accelerating and slowing down. For earlier saved results use `track.bpm.main or track.bpm.average`. Either estimate can be unknown.
 
 ```python
+print(track.summary().bpm, track.bpm.average)
+for section in track.bpm.changes:
+    if section.kind == "step":
+        print(section.start_s, section.bpm)
 for ramp in track.bpm.ramps:
     print(ramp.start_s, ramp.end_s, ramp.direction)
     for point in ramp.points:

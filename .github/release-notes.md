@@ -1,4 +1,10 @@
-## Install SonicContour
+## SonicContour VERSION
+
+Review the [changes in this release](https://github.com/rudnerbjoern/SonicContour/blob/vVERSION/CHANGELOG.md)
+and [upgrade guidance for JSON and batch imports](https://github.com/rudnerbjoern/SonicContour/blob/vVERSION/docs/json.md#upgrading)
+before updating an integration.
+
+### Install SonicContour
 
 Use Python 3.12 or newer in a virtual environment. Once this version is
 available on [PyPI](https://pypi.org/project/soniccontour/), install it with
@@ -14,8 +20,7 @@ includes the listening room, examples, tests and documentation.
 The standard installation supports CPU analysis on Windows, Linux and macOS
 with Apple silicon. For NVIDIA GPUs with a CUDA 13 compatible driver on
 Windows or Linux, use `python -m pip install "soniccontour[cuda]==VERSION"`.
-See the [changelog for this release](https://github.com/rudnerbjoern/SonicContour/blob/vVERSION/CHANGELOG.md)
-and the [library import guide](https://github.com/rudnerbjoern/SonicContour/blob/vVERSION/docs/worker.md).
+For repeated batches, see the [library import guide](https://github.com/rudnerbjoern/SonicContour/blob/vVERSION/docs/worker.md).
 
 ### Verify downloads
 

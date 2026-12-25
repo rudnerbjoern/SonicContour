@@ -1,6 +1,6 @@
 # JSON reference
 
-SonicContour 0.6.0 reads and writes analysis format **1.0**. The version is a string. Package and data versions are independent.
+SonicContour 0.7.0 reads and writes analysis format **1.0**. The version is a string. Package and data versions are independent.
 
 - [Complete synthetic example](../tests/fixtures/demo-v1.json)
 - [Machine-readable schema](../src/soniccontour/track.schema.json)
@@ -12,7 +12,41 @@ one reply per request. Export the schema for a single track with
 `soniccontour --schema`. The playback and OSC examples print individual
 state and event objects on separate lines.
 
-Loading a saved result preserves its original energy levels. Reanalyze the recording to apply the updated calibration and tempo selection. If you saved a development build's MP3 warnings without `severity`, regenerate the analysis. Every issue now requires a severity.
+## Upgrading
+
+When moving from 0.6 to 0.7, keep reading `schema_version` as `"1.0"`.
+The [frozen example](../tests/fixtures/demo-v1.json) still loads. Opening a
+saved analysis preserves its estimates. Reanalyze the audio to apply the
+new tempo detection. If you use the [optional cache](performance.md#optional-result-cache),
+the first run after upgrading creates a new entry.
+
+| Integration | Change in 0.7 | What to update |
+| --- | --- | --- |
+| Full track JSON | Automatic tempo thresholds are `null` | Allow a positive number or `null` independently for `settings.tempo_percent` and `settings.tempo_seconds`. Numeric values still set explicit limits. |
+| CLI `--batch` | An object replaces the root array | Iterate `results` and read `integrity_summary` once per batch. A single input without `--batch` still returns the individual result. |
+| Python file and PCM batches | Both return an iterable `BatchReport` | Keep iterating the report or use `report.results` for the tuple of rows. Read totals from `report.integrity_summary`. |
+| Persistent worker | Analysis and shutdown replies include totals | Use the [shutdown reply](worker.md) for the entire import. Adding it to the individual batch counts would count each input twice. |
+
+For a library containing exports from both versions, read the rows of a
+[CLI batch](cli.md#multiple-files-and-optional-caching) like this.
+
+```python
+import json
+from pathlib import Path
+
+report = json.loads(Path("library.json").read_text(encoding="utf-8"))
+rows = report if isinstance(report, list) else report["results"]
+for row in rows:
+    if row["error"] is not None:
+        print(row["path"], row["error"])
+    elif row["track"].get("integrity"):
+        print(row["path"], row["track"]["integrity"]["issues"])
+```
+
+A successful row can carry warnings. Allow the optional `integrity` field
+on full tracks, summaries and lighting exports. Each issue includes a
+`severity`. If a development build saved issues without a severity,
+reanalyze those recordings before importing them.
 
 ## Track summary
 
@@ -173,7 +207,10 @@ All positions and durations use seconds in the original recording, starting at t
 
 ## Tempo and key
 
-**Migration.** Allow `null` in `settings.tempo_percent` and `settings.tempo_seconds` for [automatic thresholds](algorithms.md#isolated-pulses-and-tempo-changes). Older numeric values remain explicit limits. Update clients that assume both values are numbers before reading new exports. To use the previous step limits, set 5 and 8 respectively. Existing snapshots keep their recorded estimates.
+For [automatic thresholds](algorithms.md#isolated-pulses-and-tempo-changes),
+leave both tempo settings unset. To keep the previous step limits, set
+`tempo_percent=5` and `tempo_seconds=8`. See [Upgrading](#upgrading) for
+the JSON representation.
 
 - `bpm.main` gives the rate of the longest stable section, including tracks with steps alone. Without sections it equals `bpm.average`. Older files can omit it.
 - `bpm.average` gives the representative BPM, weighted by duration across sections and ramps. Unknown BPM is null.
@@ -184,7 +221,10 @@ All positions and durations use seconds in the original recording, starting at t
 
 `key.name` includes the mode, for example `"D major"`. Its `camelot` value is `"10B"`. Each entry in `key.alternatives` has `name`, `camelot` and `quality`. Each entry in `key.changes` also has `start_s` and `end_s`. Well-supported local keys can appear even when there is no reliable global key.
 
-The `quality` fields in `bpm` and `key` range from 0 to 1. [Analysis methods](algorithms.md) explains the distinct, uncalibrated scores.
+The `quality` fields in `bpm` and `key` range from 0 to 1. Competing
+subdivisions and inconsistent local rates can lower `bpm.quality` even
+when the catalog BPM stays the same. Recheck any quality cutoff used to
+select tracks. Both [scores](algorithms.md#evidence-and-ambiguity) are uncalibrated.
 
 ## Energy
 

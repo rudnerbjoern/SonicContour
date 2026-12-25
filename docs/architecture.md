@@ -56,8 +56,8 @@ All package modules live in [src/soniccontour](../src/soniccontour/).
 | `_formats.py` | Identify supported streams and read encoding details, titles and artists |
 | `_mp3.py`, `_integrity.py` | Inspect MP3 frames, container lengths, FLAC sample counts and Ogg page boundaries |
 | `audio.py` | Decode, measure original audio, resample and extract rhythmic features |
-| `tempo.py` | Estimate pulse and sustained tempo regions and supply local analysis periods |
-| `contours.py` | Track gradual tempo motion and summarize long energy rises and falls |
+| `tempo.py` | Fit regular attacks, compare counting rates and detect tempo steps for local analysis |
+| `contours.py` | Refine tempo ramps, select the longest stable section for catalog BPM and summarize energy trends |
 | `tonality.py` | Build pitch-class profiles, score keys and track modulations |
 | `energy.py` | Estimate intensity, locate transitions, evaluate persistence and sample the overview |
 | `lighting.py` | Provide the optional lighting API and preserve existing imports |
@@ -77,8 +77,9 @@ The Python API, CLI and listening room use `Track.summary()` for the
 The scanner tracks offsets per input, independently of decoder diagnostics
 on shared stderr. A failed bulk read triggers a blockwise retry to recover a
 decodable prefix. Snapshots and cached tracks preserve warnings.
-Batch reports aggregate issues after restoring input order. The worker
-retains counts across requests and releases completed rows.
+File and PCM batches return an iterable `BatchReport`. The CLI serializes its
+ordered `results` and `integrity_summary` in one [object](json.md#batch-reports).
+The worker retains counts across requests and releases completed rows.
 The listening room initially requests only analysis data. Its optional
 lighting and A/B views can request held levels from the current snapshot.
 The server reuses prepared features when the recording digest and analysis
