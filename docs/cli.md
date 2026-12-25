@@ -117,10 +117,10 @@ Use summaries for catalogs only.
 | `--min-change` | `min_change` | 1 | Minimum difference before output calibration, at most 9 levels |
 | `--min-beats` | `min_beats` | 2 | Minimum duration of an effect in beats |
 | `--persistent-beats` | `persistent_beats` | 8 | Duration in beats required to mark an effect as persistent |
-| `--tempo-percent` | `tempo_percent` | 5 | Required tempo difference in percent |
-| `--tempo-seconds` | `tempo_seconds` | 8 | Minimum duration of a new tempo in seconds |
+| `--tempo-percent` | `tempo_percent` | auto | Minimum deviation in percent, 2.5 for fitted pulses and 5 otherwise |
+| `--tempo-seconds` | `tempo_seconds` | auto | Minimum hold in seconds, 3 for fitted pulses and 8 otherwise |
 
-Choose at most one tempo option. A range is a preference and allows other tempos when the evidence warrants them. A fixed BPM disables tempo change detection. Beat-based thresholds use that tempo. The [energy windows](algorithms.md#energy) can group double-time beats in pairs. Use the tempo of the source recording before playback speed adjustments.
+Choose at most one of `--bpm` and `--bpm-range`. To keep the earlier step thresholds, pass `--tempo-percent 5 --tempo-seconds 8`. A range is a preference and allows other tempos when the evidence warrants them. A fixed BPM disables tempo change detection. Beat-based thresholds use that tempo. The [energy windows](algorithms.md#energy) can group double-time beats in pairs. Use the tempo of the source recording before playback speed adjustments.
 
 All numeric settings must be finite and positive. The persistence threshold must be at least the minimum effect duration. The beat counts govern detection. Public positions and durations remain in seconds.
 

@@ -2,6 +2,7 @@
 """Independent source-time envelopes and tempo schedules."""
 
 from pathlib import Path
+from unittest.mock import patch
 
 import numpy as np
 import pytest
@@ -68,6 +69,36 @@ def test_stable_and_stepped_tempos_do_not_become_ramps() -> None:
     raw, _, _ = tempo(data, 108, fixed)
     assert not tempo_contour(data, raw, 108, fixed).ramps
     assert not tempo_contour(data, raw, 108, Settings(tempo_percent=90)).ramps
+
+
+@pytest.mark.parametrize("descending", [False, True])
+def test_centered_slope_does_not_extend_ramp_over_plateaus(descending: bool) -> None:
+    # One observation per second, centered from 3 to 57 seconds inclusive.
+    seconds = np.arange(3.0, 58.0)
+    rates = 90 + 3 * np.clip(seconds - 20, 0, 20)
+    if descending:
+        rates = rates[::-1]
+    steady = Tempo(average=120, quality=1, changes=())
+    with patch("soniccontour.contours._follow", return_value=(rates, np.ones_like(rates))):
+        contour = tempo_contour(np.zeros(60 * FPS), steady, 60, Settings())
+    (ramp,) = contour.ramps
+    assert (ramp.start_s, ramp.end_s) == (20, 40)
+    assert contour.at(18) == rates[0]
+    assert contour.at(42) == rates[-1]
+    assert contour.average == 120
+
+
+def test_trimming_keeps_minimum_rhythmic_support() -> None:
+    seconds = np.arange(3.0, 58.0)
+    rates = 90 + 3 * np.clip(seconds - 20, 0, 17)
+    support = np.ones_like(rates)
+    support[(seconds >= 26) & (seconds < 30)] = 0
+    steady = Tempo(average=120, quality=1, changes=())
+    with patch("soniccontour.contours._follow", return_value=(rates, support)):
+        contour = tempo_contour(np.zeros(60 * FPS), steady, 60, Settings())
+    (ramp,) = contour.ramps
+    # The full interval has 16/20 supported observations, trimming gives 14/18.
+    assert (ramp.start_s, ramp.end_s) == (19, 38)
 
 
 def test_ramp_and_later_step() -> None:

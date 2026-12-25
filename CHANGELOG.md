@@ -2,9 +2,21 @@
 
 ## Unreleased
 
-- Compare [tempo accuracy](docs/tempo-benchmark.md) on identical synthetic or independently annotated PCM with SonicContour, Ellis Global Tempo and an optional isolated Essentia worker for Percival–Tzanetakis, Multifeature and Degara. Import reviewed GTZAN, Ballroom, GiantSteps Tempo v2 and Harmonix labels locally. Reports separate catalog errors, beat matching, local rates, transition timing and runtime. Tests check split isolation, reference agreement, scoring, privacy and repeatability.
-- Report integrity warnings by severity for MP3, WAV, AIFF, FLAC and Ogg Vorbis. Keep usable results when frames are missing, the stream length is unknown or only part of a recording decodes. Tests cover truncated and tagged recordings, mixed imports, worker totals and saved results. Requires Pydantic 2.12 or later within v2.
-- **Breaking change:** Batch imports now include [integrity totals](docs/json.md#batch-reports). Read CLI rows from `results` instead of the root array. Python batch functions return an iterable `BatchReport` with `results` and `integrity_summary`. The persistent worker reports totals for each request and the whole import at shutdown.
+### Breaking changes
+
+- **[Tempo settings](docs/algorithms.md#isolated-pulses-and-tempo-changes)**
+
+  JSON readers must accept `null` in `settings.tempo_percent` and `settings.tempo_seconds` for automatic thresholds. To keep the previous limits, set `tempo_percent=5` and `tempo_seconds=8`.
+
+- **[Batch reports](docs/json.md#batch-reports)**
+
+  The CLI now returns a JSON object. Read rows from `results` instead of the root array. Python batch functions return an iterable `BatchReport` with `results` and `integrity_summary`.
+
+### Other changes
+
+- [Tempo detection](docs/algorithms.md#tempo) follows short changes in regular pulses, recovers isolated beats across breaks and refines gradual transitions. It checks quiet offbeats and band accents to distinguish counting rates. The longest stable section supplies the catalog BPM, and competing subdivisions lower quality. Tests cover ambiguous accents, timing, preferred counts and noise.
+- Compare [tempo estimates](docs/tempo-benchmark.md) from SonicContour, Ellis and three isolated Essentia methods on identical PCM. Diagnose catalog errors, alternatives, periodicity, beats and transitions on synthetic or independently labeled inputs, including local GTZAN, Ballroom, GiantSteps Tempo v2 and Harmonix imports. Select recordings from one local library or Windows UNC share for blind review, controlled signal changes and CPU/CUDA comparisons. Tests cover timing, split isolation, privacy, failures and repeatability.
+- Report integrity warnings by severity for MP3, WAV, AIFF, FLAC and Ogg Vorbis. Keep usable results when frames are missing, the stream length is unknown or only part of a recording decodes. The persistent worker reports integrity totals for each request and the whole import at shutdown. Tests cover truncated and tagged recordings, mixed imports, worker totals and saved results. Requires Pydantic 2.12 or later within v2.
 - Auto now tries the same CUDA operations as explicit GPU mode for single inputs and batches, including decoded PCM. It falls back to CPU if CUDA is unavailable or fails. Tests cover GPU equivalence, CPU retry and cache separation.
 - Size the CUDA memory pool from free GPU memory at startup, leaving at least one third outside the pool. Windows also checks device-wide availability when supported. Tests cover smaller GPUs and missing driver information.
 - Compare computers with one PCM benchmark covering up to 128 inputs per batch and four-hour CUDA inputs. The benchmark compares worker limits on identical inputs and reports the fastest tested limit per mode. Tests check repeatability, resource limits and report validation.

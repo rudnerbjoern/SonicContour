@@ -7,7 +7,7 @@ from numpy.typing import NDArray
 
 from soniccontour import Settings
 from soniccontour.audio import FPS
-from soniccontour.tempo import tempo, tempo_sections, window_beats
+from soniccontour.tempo import _meter, tempo, tempo_sections, window_beats
 
 
 def _attacks(
@@ -139,3 +139,66 @@ def test_half_time_hint_preserves_fast_acoustic_window() -> None:
     result, _, _ = tempo(onset, 36, settings)
     assert result.average == 87
     assert window_beats(onset, power, settings, result) == 0.5
+
+
+def test_common_subdivision_does_not_override_an_octave() -> None:
+    # Both a 90 BPM sixteenth and a 180 BPM eighth give 360 attacks/minute.
+    onset = _attacks(180, pattern=(1, 0.3, 0.85, 0.25))
+    for bpm, alternative in ((90, 180), (180, 90)):
+        chosen, others, grid = _meter(onset, bpm, None, None)
+        assert grid == pytest.approx(180, abs=0.1)
+        assert chosen == bpm
+        assert alternative in others
+    assert _meter(onset, 90, (175, 185), None)[0] == 180
+
+
+@pytest.mark.parametrize("bpm", [168, 180, 186])
+def test_band_power_recovers_beat_when_flux_accents_are_flat(bpm: int) -> None:
+    # Every second onset is stronger before compression. Without those
+    # accents the pulse could just as well span three attacks.
+    onset = _attacks(bpm, pattern=(1,))
+    power = np.zeros((len(onset), 7), dtype=np.float32)
+    power[onset > 0, 0] = np.resize([1.0, 0.75], np.count_nonzero(onset))
+    triple = bpm * 2 / 3
+    chosen, others, _ = _meter(onset, triple, None, power)
+    assert chosen == pytest.approx(bpm, abs=0.1)
+    assert triple in others
+    power[onset > 0, 0] = 1
+    assert _meter(onset, triple, None, power)[0] == triple
+
+
+@pytest.mark.parametrize("reverse", [False, True])
+@pytest.mark.parametrize(
+    ("boundary", "preferred"), [(1800, None), (1800, (75, 85)), (2400, (155, 165))]
+)
+def test_isolated_attacks_retain_octave_steps(
+    reverse: bool, boundary: int, preferred: tuple[float, float] | None
+) -> None:
+    # The interval across the edit belongs to neither clock.
+    onset = np.zeros(36 * FPS)
+    onset[20:boundary:75] = 1
+    positions = np.arange(boundary + 8, len(onset), 37.5)
+    onset[np.rint(positions).astype(int)] = 1
+    settings = Settings(bpm_range=preferred)
+    result, periods, _ = tempo(onset[::-1] if reverse else onset, 36, settings)
+    first, last = result.changes
+    expected = (len(onset) - boundary if reverse else boundary) / FPS
+    assert last.start_s == pytest.approx(expected, abs=0.5)
+    assert first.bpm == pytest.approx(160 if reverse else 80, abs=0.1)
+    assert last.bpm == pytest.approx(80 if reverse else 160, abs=0.1)
+    assert periods[10 * FPS] == pytest.approx(0.375 if reverse else 0.75, abs=0.001)
+    onset[58] = 0.15
+    incidental, _, _ = tempo(onset[::-1] if reverse else onset, 36, settings)
+    assert incidental.changes == result.changes
+    # Quiet intervening attacks imply a change of accents at the same rate.
+    onset[np.rint(np.arange(57.5, boundary, 75)).astype(int)] = 0.25
+    accented, _, _ = tempo(onset[::-1] if reverse else onset, 36, settings)
+    assert not accented.changes
+
+
+def test_preferred_count_scales_non_octave_change() -> None:
+    onset = np.zeros(36 * FPS)
+    onset[20:2400:75] = 1
+    onset[2420::60] = 1
+    result, _, _ = tempo(onset, 36, Settings(bpm_range=(155, 165)))
+    assert [s.bpm for s in result.changes] == [160, 200]

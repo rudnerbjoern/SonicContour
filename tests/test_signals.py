@@ -88,7 +88,9 @@ def _click_train(length: int) -> NDArray[np.float32]:
 @pytest.mark.parametrize("length", [7, 8])
 def test_tempo_change(length: int) -> None:
     _, onset = rhythm_features(_click_train(length))
-    measured = tempo(onset, 24 + length, Settings())[0]
+    automatic = tempo(onset, 24 + length, Settings())[0]
+    assert len(automatic.changes) == 3
+    measured = tempo(onset, 24 + length, Settings(tempo_seconds=8, tempo_percent=5))[0]
     if length == 7:
         assert measured.changes == ()
         assert measured.average == pytest.approx(120, abs=0.25)

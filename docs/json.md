@@ -173,7 +173,9 @@ All positions and durations use seconds in the original recording, starting at t
 
 ## Tempo and key
 
-- `bpm.main` gives the rate of the longest stable section on tracks with ramps. Otherwise it equals `bpm.average`. Older files can omit it.
+**Migration.** Allow `null` in `settings.tempo_percent` and `settings.tempo_seconds` for [automatic thresholds](algorithms.md#isolated-pulses-and-tempo-changes). Older numeric values remain explicit limits. Update clients that assume both values are numbers before reading new exports. To use the previous step limits, set 5 and 8 respectively. Existing snapshots keep their recorded estimates.
+
+- `bpm.main` gives the rate of the longest stable section, including tracks with steps alone. Without sections it equals `bpm.average`. Older files can omit it.
 - `bpm.average` gives the representative BPM, weighted by duration across sections and ramps. Unknown BPM is null.
 - `bpm.changes` contains constant sections with `start_s`, `end_s`, `bpm` and `kind`. A `stable` section can open the track or follow a ramp. A `step` starts a new rate at its boundary. Earlier sections can omit `kind`.
 - `bpm.ramps` contains continuous tempo changes. Each has `kind` set to `ramp`, `direction` (`up` or `down`), `start_s`, `end_s` and ordered `points` with `time` and `bpm`. Use linear interpolation between consecutive points, including both endpoints. Outside ramps use the current section, falling back to the average.

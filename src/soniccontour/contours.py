@@ -117,6 +117,11 @@ def _follow(spectra: FeatureArray, anchor: int, bpm: float) -> tuple[FeatureArra
             scores = row[bins] + 0.55 * row[2 * bins] + 0.5 * row[3 * bins]
             index = int(scores.argmax())
             previous = float(bins[index])
+            # Fit a parabola only to interior peaks. The boundary bins
+            # lack a neighbor inside the allowed motion range.
+            if 0 < index < len(scores) - 1:
+                left, center, right = scores[index - 1 : index + 2]
+                previous += float(0.5 * (right - left) / max(1e-12, 2 * center - left - right))
             rates[i] = previous / multiple
             support[i] = scores[index] / max(1e-8, float(row[24:960].max()))
     return ndimage.median_filter(rates, 5, mode="nearest"), support
@@ -140,7 +145,7 @@ def _anchor(spectra: FeatureArray, stable: TempoSection, bpm: float) -> int:
 
 def _ramps(onset: FeatureArray, tempo: Tempo, settings: Settings) -> tuple[TempoRamp, ...]:
     """Require coherent motion across several independent spectral windows."""
-    if len(onset) < 30 * FPS or tempo.average is None or settings.bpm is not None:
+    if len(onset) < 20 * FPS or tempo.average is None or settings.bpm is not None:
         return ()
     if tempo.changes:
         stable = max(tempo.changes, key=lambda s: s.end_s - s.start_s)
@@ -155,33 +160,108 @@ def _ramps(onset: FeatureArray, tempo: Tempo, settings: Settings) -> tuple[Tempo
     rates, support = _follow(spectra, anchor, bpm)
     ramps: list[TempoRamp] = []
     # Logarithmic differences put all rates on the same percent scale.
-    for a, b in _runs(np.log(rates), 0.008, max(15, settings.tempo_seconds)):
-        if abs(rates[b] / rates[a] - 1) * 100 < settings.tempo_percent:
+    minimum = max(10, settings.tempo_seconds or 8.0)
+    for a, b in _runs(np.log(rates), 0.008, minimum):
+        if abs(rates[b] / rates[a] - 1) * 100 < (settings.tempo_percent or 5.0):
             continue
         if np.mean(support[a : b + 1] >= 0.70) < 0.80:
             continue
+        confirmed = a, b
+        # Treat differences below 0.12 BPM as interpolation jitter.
         # Extend to the actual edge when the centered difference missed
         # part of a gradual onset. Keep disjoint intervals at reversals.
         direction = np.sign(rates[b] - rates[a])
         limit = int(ramps[-1].end_s) - 3 if ramps else 0
         a = max(a, limit)
         begin = max(limit, a - _RADIUS)
-        while a > begin and direction * (rates[a] - rates[a - 1]) > 0:
+        while a > begin and direction * (rates[a] - rates[a - 1]) > 0.12:
             a -= 1
         finish = min(len(rates) - 1, b + _RADIUS)
-        while b < finish and direction * (rates[b + 1] - rates[b]) > 0:
+        while b < finish and direction * (rates[b + 1] - rates[b]) > 0.12:
             b += 1
-        points = tuple(TempoPoint(time=i + 3, bpm=float(rates[i])) for i in range(a, b + 1))
+        # A centered slope also responds on the flat side of a boundary.
+        # Remove that padding without moving the endpoint rates or shortening
+        # a confirmed ramp below the configured duration.
+        if b - a - 1 >= minimum and abs(rates[b - 1] - rates[b]) < 0.12:
+            b -= 1
+        # A one-second plateau can also be the quantized start of a slow
+        # curve. Trim only if the next two observations move consecutively.
+        if (
+            b - a - 1 >= minimum
+            and abs(rates[a + 1] - rates[a]) < 0.12
+            and direction * (rates[a + 2] - rates[a + 1]) > 0
+            and direction * (rates[a + 3] - rates[a + 2]) > 0
+        ):
+            a += 1
+        # Both endpoints count towards support. Removing well-supported
+        # plateau samples can expose too many weak observations inside.
+        if np.mean(support[a : b + 1] >= 0.70) < 0.80:
+            a, b = confirmed
+            if a < limit:
+                continue
+        # Harmonic reinforcement can exceed unity. For short runs require
+        # a strong ridge and small variation in the one-second increments.
+        motion = np.diff(rates[a : b + 1])
+        strong = np.mean(support[a : b + 1]) >= 1.1
+        if b - a < 15 and (not strong or np.std(motion) > 0.60 * abs(motion.mean())):
+            continue
+        left_rate, right_rate = rates[a], rates[b]
+        # Compare the first third with linear progress (one third). A
+        # slow onset can fall below the slope gate. Extend only when motion
+        # is visible above sub-bin jitter in the two preceding seconds.
+        if strong and b - a >= minimum + 2:
+            slope = abs(right_rate - left_rate) / (b - a)
+            curved = abs(rates[a + (b - a) // 3] - rates[a]) < 0.21 * abs(right_rate - left_rate)
+            if (
+                curved
+                and a >= limit + 2
+                and 0.08 < direction * (rates[a] - rates[a - 2]) < slope
+                and abs(rates[a + 2] - rates[a]) < slope
+            ):
+                a -= 2
+                left_rate = rates[a]
+            elif abs(rates[a + 1] - rates[a]) < slope * 0.35:
+                a += 1
+            if (
+                abs(rates[b] - rates[b - 1]) < slope * 0.5
+                or curved
+                and abs(rates[b - 1] - rates[b - 2]) > slope
+            ):
+                b -= 1
+            if np.mean(support[a : b + 1] >= 0.70) < 0.80:
+                a, b = confirmed
+                left_rate, right_rate = rates[a], rates[b]
+        if (
+            b - a < minimum
+            or a < limit
+            or abs(round(float(right_rate), 2) / round(float(left_rate), 2) - 1) * 100
+            < (settings.tempo_percent or 5.0)
+        ):
+            continue
+        points = tuple(
+            TempoPoint(
+                time=i + 3,
+                bpm=round(float(left_rate if i == a else right_rate if i == b else rates[i]), 2),
+            )
+            for i in range(a, b + 1)
+        )
         ramps.append(
             TempoRamp(
                 kind="ramp",
                 start_s=a + 3,
                 end_s=b + 3,
                 points=points,
-                direction="up" if rates[b] > rates[a] else "down",
+                direction="up" if right_rate > left_rate else "down",
             )
         )
     return tuple(ramps)
+
+
+def _alternatives(tempo: Tempo, main: float | None) -> tuple[float, ...]:
+    """Exclude the final catalog rate, including sub-bin refinements."""
+    return tuple(
+        value for value in tempo.alternatives if main is None or abs(value / main - 1) > 0.02
+    )
 
 
 def tempo_contour(onset: FeatureArray, tempo: Tempo, duration: float, settings: Settings) -> Tempo:
@@ -203,9 +283,17 @@ def tempo_contour(onset: FeatureArray, tempo: Tempo, duration: float, settings: 
     Tempo
         Stable sections, any retained steps and sampled tempo ramps.
     """
-    ramps = _ramps(onset, tempo, settings)
+    # Without a section anchor, weak periodicity can lock onto a spurious ridge.
+    ramps = _ramps(onset, tempo, settings) if tempo.quality >= 0.16 or tempo.changes else ()
     if not ramps:
-        return tempo.model_copy(update={"ramps": (), "main": tempo.average})
+        main = (
+            max(tempo.changes, key=lambda section: section.end_s - section.start_s).bpm
+            if tempo.changes
+            else tempo.average
+        )
+        return tempo.model_copy(
+            update={"ramps": (), "main": main, "alternatives": _alternatives(tempo, main)}
+        )
     sections: list[TempoSection] = []
     total = 0.0
     for ramp in ramps:
@@ -223,10 +311,9 @@ def tempo_contour(onset: FeatureArray, tempo: Tempo, duration: float, settings: 
         reference = left.points[-1].bpm if left else ramps[0].points[0].bpm
         cuts = [start]
         for section in tempo.changes[1:]:
-            if (
-                section.start_s - cuts[-1] >= settings.tempo_seconds
-                and end - section.start_s >= settings.tempo_seconds
-            ):
+            if section.start_s - cuts[-1] >= (
+                settings.tempo_seconds or 8.0
+            ) and end - section.start_s >= (settings.tempo_seconds or 8.0):
                 cuts.append(section.start_s)
         cuts.append(end)
         for a, b in zip(cuts, cuts[1:], strict=False):
@@ -250,7 +337,7 @@ def tempo_contour(onset: FeatureArray, tempo: Tempo, duration: float, settings: 
         average=round(total / duration, 2),
         quality=tempo.quality,
         changes=tuple(sections),
-        alternatives=tempo.alternatives,
+        alternatives=_alternatives(tempo, main),
         ramps=ramps,
         main=main,
     )

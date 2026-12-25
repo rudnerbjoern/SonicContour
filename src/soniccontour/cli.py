@@ -32,8 +32,8 @@ class _Options(argparse.Namespace):
     min_change: float
     min_beats: float
     persistent_beats: float
-    tempo_percent: float
-    tempo_seconds: float
+    tempo_percent: float | None
+    tempo_seconds: float | None
     bpm: float | None
     bpm_range: list[float] | None
 
@@ -90,7 +90,9 @@ def _parser() -> argparse.ArgumentParser:
             "--" + name.replace("_", "-"),
             type=float,
             default=field.default,
-            help=f"{field.description} (default {field.default:g})",
+            help=f"{field.description} (default {field.default:g})"
+            if field.default is not None
+            else f"{field.description} (default automatic)",
         )
     return parser
 

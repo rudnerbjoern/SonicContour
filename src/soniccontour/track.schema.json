@@ -717,7 +717,7 @@
     },
     "Settings": {
       "additionalProperties": false,
-      "description": "Configure the overview and the tempo and energy change filters.\n\nParameters\n----------\ninterval_s : float\n    Time between flow points in seconds, at least 0.01.\nmin_change : float\n    Required absolute difference in energy levels in (0, 9].\nmin_beats : float\n    Minimum positive effect duration in local beats.\npersistent_beats : float\n    Persistence threshold in beats, at least min_beats.\ntempo_percent : float\n    Positive tempo deviation threshold in percent.\ntempo_seconds : float\n    Positive minimum duration of a tempo change in seconds.\nbpm : float or None\n    Fixed tempo in beats per minute, from 30 to 300.\nbpm_range : tuple of float or None\n    Preferred search range within 65–250 BPM. Incompatible with bpm.\n\nRaises\n------\nValueError\n    If limits are invalid or the persistence threshold is too small.\n\nExamples\n--------\n>>> Settings(interval_s=0.5).interval_s\n0.5",
+      "description": "Configure the overview and the tempo and energy change filters.\n\nParameters\n----------\ninterval_s : float\n    Time between flow points in seconds, at least 0.01.\nmin_change : float\n    Required absolute difference in energy levels in (0, 9].\nmin_beats : float\n    Minimum positive effect duration in local beats.\npersistent_beats : float\n    Persistence threshold in beats, at least min_beats.\ntempo_percent : float or None\n    Positive minimum deviation in percent, or None for automatic selection.\ntempo_seconds : float or None\n    Positive minimum hold in seconds, or None for automatic selection.\nbpm : float or None\n    Fixed tempo in beats per minute, from 30 to 300.\nbpm_range : tuple of float or None\n    Preferred search range within 65–250 BPM. Incompatible with bpm.\n\nRaises\n------\nValueError\n    If limits are invalid or the persistence threshold is too small.\n\nExamples\n--------\n>>> Settings(interval_s=0.5).interval_s\n0.5",
       "properties": {
         "interval_s": {
           "default": 1.0,
@@ -749,18 +749,32 @@
           "type": "number"
         },
         "tempo_percent": {
-          "default": 5.0,
+          "anyOf": [
+            {
+              "exclusiveMinimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
           "description": "Minimum tempo deviation in percent",
-          "exclusiveMinimum": 0,
-          "title": "Tempo Percent",
-          "type": "number"
+          "title": "Tempo Percent"
         },
         "tempo_seconds": {
-          "default": 8.0,
+          "anyOf": [
+            {
+              "exclusiveMinimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
           "description": "Minimum new tempo duration in seconds",
-          "exclusiveMinimum": 0,
-          "title": "Tempo Seconds",
-          "type": "number"
+          "title": "Tempo Seconds"
         },
         "bpm": {
           "anyOf": [

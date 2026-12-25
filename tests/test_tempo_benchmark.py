@@ -116,7 +116,7 @@ def test_repeat_cpu_cli(tmp_path: Path) -> None:
         and not results.capabilities.beat_times
     )
     assert all(r.input_sha256 for r in results.rows)
-    assert results.settings["tempo_seconds"] == 8 and results.settings["bpm"] is None
+    assert results.settings["tempo_seconds"] is None and results.settings["bpm"] is None
 
 
 def test_annotated_cli_preserves_failures_and_privacy(
@@ -173,7 +173,7 @@ def test_annotated_cli_preserves_failures_and_privacy(
     for invalid in (
         args,
         ["--suite", "smoke", "--files", str(path)],
-        ["--device", "cuda", "--suite", "smoke"],
+        ["--device", "auto", "--suite", "smoke"],
         ["--suite", "annotated"],
     ):
         with pytest.raises(SystemExit) as exc:
