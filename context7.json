@@ -1,0 +1,32 @@
+{
+  "$schema": "https://context7.com/schema/context7.json",
+  "projectTitle": "SonicContour",
+  "description": "Offline Python library and CLI for music analysis from audio files or decoded PCM. Detect BPM, tempo changes and musical key, compare normalized energy across a music library, and query energy curves, transitions and lighting levels at DJ playback positions. Supports JSON exports, batch imports and a persistent worker.",
+  "folders": [
+    "docs"
+  ],
+  "excludeFiles": [
+    "CHANGELOG.md",
+    "changelog.md",
+    "CHANGELOG.mdx",
+    "changelog.mdx",
+    "LICENSE.md",
+    "license.md",
+    "CODE_OF_CONDUCT.md",
+    "code_of_conduct.md",
+    "NEWS.md",
+    "architecture.md",
+    "benchmarks.md",
+    "calibration.md",
+    "tempo-benchmark.md",
+    "tempo-datasets.md"
+  ],
+  "rules": [
+    "Import public APIs from soniccontour. Use track.summary() for catalog entries and keep the full Track for playback.",
+    "Use track.energy.normalized_level to rank recordings. Reanalyze older results when this value is None and comparable scores are required.",
+    "Check each batch row for a missing track before reading its summary. A usable track can still carry integrity warnings.",
+    "Pass source seconds to track.at(), trend_at() and upcoming_changes(), including after seeks. Preview events by start time.",
+    "Build lighting(track) once per recording and hysteresis setting. Query its held levels at playback positions and let the host drive fixtures.",
+    "Load full analysis JSON with Track.from_json(). Its schema_version is independent of the installed package version."
+  ]
+}
