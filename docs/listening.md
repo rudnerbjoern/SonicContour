@@ -20,7 +20,9 @@ sends the original to the same loopback server again for a temporary
 16-bit PCM WAV preview. Analysis, timing and file identity use the original.
 
 For a [blind comparison of energy estimates](calibration.md), enable **A/B review**
-on the demo before opening a fresh recording. Save those ratings separately from marks.
+on the demo before opening a fresh recording. Both previews play the same audio.
+The comparison varies the local curve and global energy while leaving the
+normalized sorting score unchanged. Save those ratings separately from marks.
 
 ## Compare CPU and CUDA
 

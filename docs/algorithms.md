@@ -41,6 +41,15 @@ The longest stable section supplies the main BPM, even on tracks with only abrup
 
 For background on timing evidence, see [Dixon on inter-onset intervals](https://webspace.eecs.qmul.ac.uk/s.e.dixon/pub/2002/icmc.pdf) and [Grosche on local pulse estimation](https://audiolabs-erlangen.de/content/05_fau/professor/00_mueller/01_group/2012_GroschePeter_MusicSignalProcessing_PhD-Thesis.pdf).
 
+### Check tempo estimates against annotations
+
+Compare `track.summary().bpm` with an independent steady pulse in BPM.
+Report the tolerance and count unknown estimates separately. A half-time
+or double-time match can explain an error without being an exact match.
+For changing tempo, compare `track.at(time_s).bpm` at known source times
+and score step times and ramp endpoints in seconds. See the [evaluation
+methods](tempo-benchmark.md#reading-the-scores) for the full metrics.
+
 ## Musical key
 
 Estimate spectral peaks five times per second using longer windows. Map the peaks to a logarithmic pitch scale relative to A4 at 440 Hz, estimate the recording's tuning offset and fold the corrected peaks into twelve pitch classes. Compute a separate bass profile between 42 and 185 Hz.
@@ -78,7 +87,7 @@ span     = max(3, high - low)
 relative = clamp(50 + 100 × (level - center) / span, 0, 100)
 ```
 
-A nearly flat recording stays near the center. A relative level of 90 means the passage is intense for this track. Use the absolute level to compare different recordings.
+A nearly flat recording stays near the center. A relative level of 90 means the passage is intense for this track. Use the absolute level for the original intensity at a position. For catalog comparisons across different mastering levels use the [normalized score](#sorting-by-energy).
 
 ### Long energy trends
 

@@ -23,7 +23,7 @@ pre-analyzed track. To explore your own music, open the
 
 ## Install
 
-On Windows, Linux or macOS with Apple silicon, install the library and command-line tool from
+On Windows, Linux or Apple silicon Macs, install the library and command-line tool from
 [PyPI](https://pypi.org/project/soniccontour/) in a virtual environment
 with **Python 3.12 or newer**.
 
@@ -32,6 +32,8 @@ python -m pip install soniccontour
 python -m soniccontour --help
 ```
 
+The installed package includes the Python API and CLI. For scripts under
+`examples/`, use a source checkout or the source archive.
 The [latest GitHub release](https://github.com/rudnerbjoern/SonicContour/releases/latest)
 also provides the wheel, SHA-256 checksums and the source archive with the
 listening room and examples. The audio backend needs a libsndfile build
@@ -70,6 +72,8 @@ formats in one batch. The full [file metadata][json-file] includes
 the detected format, codec and bit depth when known.
 
 ## Analyze one song
+
+With the package installed, replace `song.mp3` with a local recording.
 
 ```sh
 soniccontour "song.mp3" --summary
@@ -147,7 +151,8 @@ Use new paths for the demo and its JSON. The commands preserve existing files.
 
 ## Use it in Python
 
-Run the following from the project environment after creating the demo.
+Use the `demo.mp3` and full `demo.json` from [Try it locally](#try-it-locally).
+The Python calls also work with the installed package alone.
 
 ```python
 from pathlib import Path
@@ -156,18 +161,17 @@ from soniccontour import Track, analyze
 
 track = analyze("demo.mp3")
 entry = track.summary()
-print(entry.bpm, entry.key, entry.camelot, entry.energy)
+print(entry.bpm, entry.key, entry.camelot, entry.energy, entry.normalized_energy)
 print(track.energy.peak_level, track.energy.peak_start_s, track.energy.peak_end_s)
-print(track.energy.normalized_level)  # Compare recordings with different mastering levels.
 
 saved = Track.from_json(Path("demo.json").read_bytes())
 state = saved.at(time_s=5.0)
-print(state.level, state.relative, state.activity)
+print(state.level, state.relative, state.activity, saved.trend_at(5.0))
 for change in saved.upcoming_changes(time_s=5.0, lookahead_s=8.0):
     print(change.start_s, change.direction, change.delta)
 ```
 
-On the saved example the preview includes a drop at 8.16 seconds and a recovery at 10.17 seconds. Queries use seconds in the original file. After a seek or loop, supply the new position. No audio decoding is needed for saved results.
+On the synthetic example expect a drop near 8.17 seconds and a recovery near 10.17 seconds. Queries use seconds in the original file. After a seek or loop, supply the new position. No audio decoding is needed for saved results.
 
 For ambiguous rhythms, try `analyze("song.mp3", bpm_range=(160, 190))` to prefer a fast pulse. Use `analyze("song.mp3", bpm=174)` to supply a known source tempo. See the [tempo options][python-api-tempo-selection].
 
@@ -218,10 +222,6 @@ Generate the track locally with `uv run python -m examples.generate_house demo-h
 The [generator][examples-generate_house.py] synthesizes all instruments from
 oscillators and seeded noise.
 
-Preview the site from a Git checkout with `uv run --locked python -m website.build`.
-Open the local URL printed in the terminal. See [site checks][contributing-github-pages]
-for details on validating the generated files.
-
 ## Optional integrations
 
 Use the same analysis to synchronize a visual effect, choose a video edit
@@ -233,6 +233,10 @@ compares both energy estimates and lighting timing. Hardware control stays
 in the receiving application.
 
 ## Guides
+
+Find [SonicContour on Context7](https://context7.com/rudnerbjoern/soniccontour)
+with library ID `/rudnerbjoern/soniccontour`. For an installed release,
+check the corresponding Git tag if the latest documentation differs.
 
 - [Batch processing, CUDA, caching and benchmarks][performance] · [Persistent CLI worker][worker]
 - [Compare hardware benchmarks][hardware-results] · [Run the same test on your computers][hardware-guide]
@@ -263,7 +267,6 @@ SonicContour is licensed under the [GNU General Public License, version 3 only][
 [algorithms-peak-energy]: https://github.com/rudnerbjoern/SonicContour/blob/main/docs/algorithms.md#peak-energy
 [algorithms-sorting-by-energy]: https://github.com/rudnerbjoern/SonicContour/blob/main/docs/algorithms.md#sorting-by-energy
 [examples-generate_house.py]: https://github.com/rudnerbjoern/SonicContour/blob/main/examples/generate_house.py
-[contributing-github-pages]: https://github.com/rudnerbjoern/SonicContour/blob/main/CONTRIBUTING.md#github-pages
 [djay-osc]: https://github.com/rudnerbjoern/SonicContour/blob/main/docs/integrations/djay-osc.md
 [python-api-lighting-controls]: https://github.com/rudnerbjoern/SonicContour/blob/main/docs/python-api.md#lighting-controls
 [cli-lighting-export]: https://github.com/rudnerbjoern/SonicContour/blob/main/docs/cli.md#lighting-export

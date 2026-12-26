@@ -113,6 +113,12 @@ report reproducible results using public or synthetic inputs. Keep private
 recordings, local measurements, credentials and working documents outside
 the repository and distribution archives.
 
+Increment `_ANALYSIS_REVISION` in `cache.py` by one for the first change that
+affects cached results after a release. Compare with the last published tag.
+All further changes for the same release share that revision across branches
+and pull requests. Leave it unchanged if no results change. Use a fresh cache
+directory when comparing development builds that share a revision.
+
 ## Rights and security
 
 Contribute only material you can license under [GPL-3.0-only](LICENSE). Keep attribution and third-party notices intact. Document the origin of any fixtures or additional dependencies. Report vulnerabilities through [the private process](SECURITY.md).
