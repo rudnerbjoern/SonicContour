@@ -106,3 +106,12 @@ retains the input for GPU requests and sequential recovery.
 For file input the analyzer opens the original recording for reading. By default it writes no files. The [optional cache](performance.md) stores validated results separately from user exports. A JSON result can identify the file, artist and title. Keep personal analyses and listening notes separate from test fixtures. Use [the synthetic demo](../examples/generate_demo.py) to reproduce behavior in bug reports.
 
 See [Analysis methods](algorithms.md), [Python API](python-api.md), [CLI](cli.md) and [JSON reference](json.md).
+
+## Documentation sources
+
+The README and public guides are the integration reference for humans and
+[Context7](../CONTRIBUTING.md#context7). The repository configuration
+selects those sources directly. The website renders a separate template
+and generated demo. Python examples in the guides run as tests against
+the package, without a second copy for indexing. Index refresh is external
+to analysis, package installation and release workflows.

@@ -51,6 +51,60 @@ to check the generated recording, analysis, links and published file list.
 The [Pages workflow](.github/workflows/pages.yml) publishes the generated
 site when relevant files change on `main`.
 
+## Context7
+
+[Context7](https://context7.com/rudnerbjoern/soniccontour) reads
+[context7.json](context7.json) on the default branch. The [owner guide](https://context7.com/docs/library-owners)
+describes the folder filter, which includes the root README alongside
+`docs/`. This keeps contributor files, release instructions, test prompts,
+benchmark results and the Pages template out of usage queries. The template
+contains placeholders expanded only by the site build. Keep user-facing
+measurements in the methods and performance guides. Exclude the architecture
+inventory, benchmark runners, calibration experiments and dataset preparation
+by basename. An explicit `excludeFiles` replaces the service defaults, so
+retain their names. Leave folder defaults intact.
+
+When changing public behavior, update the relevant guide, CLI and JSON
+reference together. Keep each Python fence runnable with its own imports,
+named inputs and necessary error handling. Exercise it with synthetic data in
+[the documentation tests](tests/test_documentation.py). [Source files](https://context7.com/docs/adding-libraries)
+such as Python scripts are not documentation extensions. Link the client
+or generator and include the usage example in Markdown.
+
+Review `rules` against public behavior. Keep only short recommendations
+that prevent integration errors. Review any new guide against the selection
+in [the checkout test](.github/scripts/test_context7.py). The regular
+pytest jobs run the offline policy and examples. Run these commands from
+a checkout, using the last one only when online to verify the current
+[official schema](https://context7.com/schema/context7.json).
+
+```sh
+uv run --locked pytest tests/test_documentation.py .github/scripts/test_context7.py
+uv run --locked python .github/scripts/test_context7.py
+```
+
+Keep Latest on the default branch. If a separate release line needs
+documentation, verify its published Git tag and inspect that tag's guides
+before adding a `previousVersions` tag object. Update the offline policy
+and test that exact release separately. Context7 may manage versions
+automatically. Never use an analysis schema version as a Git tag.
+
+### After merging or releasing
+
+1. Compare the public index revision with the merged commit or release.
+   [Automatic refresh](https://context7.com/docs/library-updates) depends
+   on requests and age. If stale, sign in and request a refresh on the
+   library page when available. Wait for parsing to finish. Check the
+   selected version, logs and acceptance of metadata and rules.
+2. Repeat the [retrieval checks](tests/README.md#context7-retrieval-checks).
+   Compare the same questions and sources with the previous run. Record
+   the benchmark, trust score, snippets and tokens with dates and source
+   surfaces separately. Inspect benchmark gaps in Library Owners if available.
+3. For regressions, first check the indexed revision, overrides, exclusions
+   and rejected rules. Reproduce the failing query, fix the canonical example
+   or heading, add a test and compare again after refresh. A service outage
+   or a pending benchmark never blocks a package release.
+
 ## Commit messages
 
 Follow the [commit-message guide](.github/commit-message-instructions.md) for the staged changes. Use an English imperative summary and a matching icon, type and scope. For example, `:bug: fix(energy): retain brief intensity changes`. Keep the full header within 80 characters. Review generated messages before committing on a separate branch.

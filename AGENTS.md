@@ -58,6 +58,10 @@ The owner's explicit request to commit or push is approval for the requested act
 - For release preparation verify Windows and Linux with the current stable Python. Distinguish tests against source and installed wheels. Document any untested platform, manual listening check or live integration.
 - Preserve the existing Git index and unrelated changes. Follow the owner's instructions on staging, commits and publication. Keep private credentials and machine-specific settings out of version control.
 
+## Public documentation
+
+Keep public examples self-contained and run them against synthetic inputs. When changing public interfaces or guides, review the [Context7 source selection and rules](CONTRIBUTING.md#context7) and the [retrieval checks](tests/README.md#context7-retrieval-checks).
+
 ## Commit messages
 
 Before drafting a commit message, inspect the exact staged diff for the authorized commit and follow the [commit-message instructions](.github/commit-message-instructions.md). Verify the icon, type, scope, imperative summary and 80-character header limit. Use a separate branch and a pull request targeting `main`.

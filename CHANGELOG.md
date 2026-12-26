@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- [Integration guides](docs/python-api.md) now cover catalog imports, playback,
+  lighting and saved analyses with tested examples. Context7 configuration
+  selects the public guides and excludes development and website templates.
+
 ## 0.7.0 — 2026-12-25
 
 ### Breaking changes
