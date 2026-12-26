@@ -160,6 +160,49 @@ def test_saved_playback_and_lighting(demo_json: bytes, demo_track: sc.Track) -> 
         controls.at(-1)
 
 
+def test_tempo_and_trend_examples(demo_json: bytes, capsys: pytest.CaptureFixture[str]) -> None:
+    """Supply synthetic sections to exercise branches absent from the frozen recording."""
+    data = json.loads(demo_json)
+    data["bpm"].update(
+        main=118,
+        average=129,
+        ramps=[
+            {
+                "start_s": 0,
+                "end_s": 11,
+                "direction": "up",
+                "points": [{"time": 0, "bpm": 120}, {"time": 11, "bpm": 140}],
+            }
+        ],
+        changes=[
+            {"start_s": 11, "end_s": 16, "bpm": 140, "kind": "stable"},
+            {"start_s": 16, "end_s": 22, "bpm": 118, "kind": "step"},
+        ],
+    )
+    data["energy"]["trends"] = [
+        {
+            "start_s": 0,
+            "end_s": 20,
+            "duration_s": 20,
+            "direction": "up",
+            "before": 2,
+            "after": 5,
+            "delta": 3,
+        }
+    ]
+    Path("analysis.json").write_text(json.dumps(data), encoding="utf-8")
+    run_example("Follow a changing tempo")
+    assert capsys.readouterr().out.splitlines() == [
+        "118.0 129.0",
+        "16.0 118.0",
+        "0.0 11.0 up",
+        "0.0 120.0",
+        "11.0 140.0",
+    ]
+    run_example("Track.trend_at(time_s) → EnergyTrend or None")
+    assert capsys.readouterr().out.strip() == "up 5.0 20.0"
+
+
 def test_short_recording_and_presets() -> None:
     preset = Path("docs/integrations/lighting-presets-v1.json")
     preset.parent.mkdir(parents=True)
