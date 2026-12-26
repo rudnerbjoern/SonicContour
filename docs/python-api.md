@@ -13,8 +13,8 @@ copy the [synthetic track](../tests/fixtures/demo-v1.json) under that name.
 
 | Task | Call and result | When to use it |
 | --- | --- | --- |
-| Analyze one file | `analyze(path, **options) -> Track` | Read a recording and retain the complete timeline. Pass analysis settings as individual keywords. |
-| Import many files | `analyze_batch(paths, settings=options) -> BatchReport` | Pass a `Settings` instance. Inspect ordered rows, including failures. |
+| Analyze one file | `analyze(path, **settings.model_dump()) -> Track` | Read a recording and retain the complete timeline. Pass analysis settings as individual keywords. |
+| Import many files | `analyze_batch(paths, settings=settings) -> BatchReport` | Pass a `Settings` instance. Inspect ordered rows, including failures. |
 | Bring decoded audio | `analyze_pcm(source) -> Track` or `analyze_pcm_batch(sources) -> BatchReport` | Borrow `PCMSource` arrays. No file cache or tag lookup. |
 | Adjust settings repeatedly | `prepare(path)` or `prepare_pcm(source)` → `PreparedTrack` | Call `prepared.analyze()` again in memory. For unchanged file settings across runs use `cache_dir` instead. |
 | Reuse an export | `Track.from_json(data) -> Track` | Query without the audio. Loading preserves the original measurements. |
@@ -85,9 +85,11 @@ track = analyze_pcm(source, options, device="cpu")
 print(track.summary())
 
 # For multiple settings, prepare once instead of repeating analyze_pcm.
-prepared = prepare_pcm(source, options)
+prepared = prepare_pcm(source, options, device="cpu")
 print(prepared.analyze().energy.global_level)
-print(prepared.analyze(Settings(min_change=1.5)).energy.changes)
+# Settings replaces all options. Keep the original overview spacing.
+adjusted = prepared.analyze(Settings(interval_s=0.5, min_change=1.5))
+print(adjusted.energy.changes)
 ```
 
 - `PCMSource(samples, sample_rate_hz, name="pcm", title=None, artist=None, format=None, codec=None, bit_depth=None, bitrate_kbps=None, shared_memory=None)`
@@ -206,8 +208,8 @@ Older results can lack normalized or peak energy. Those fields remain
 
 If your application already groups files, pass those groups directly to
 `analyze_batch`. Call this function once per import on a background thread.
-The first group can load while CUDA initializes. The job saves each batch
-before requesting the next one.
+The first group can load while CUDA initializes. The job calls `save_batch`
+before requesting the next group. This example logs each result.
 
 ```python
 from collections.abc import Callable, Iterable
@@ -251,8 +253,9 @@ with ThreadPoolExecutor(max_workers=1) as pool:
 print(totals.failed_inputs)
 ```
 
-Replace the two example paths with your queue. For a database, in `save_batch` store `item.track.summary()` for each successful file and
-record `item.path` and `item.error` when `item.track is None`.
+Replace the two example paths with your queue. In `save_batch`, a database adapter
+can store `row.track.summary()` for each successful file and record
+`row.path` and `row.error` when `row.track is None`.
 `ready.result()` can block, so keep it off the UI thread. With
 `idle_timeout_s=None`, the worker stays available across long pauses.
 If several jobs share a Python process, move `shutdown()` to the code that
@@ -361,7 +364,8 @@ library is required. The flow points and aggregate are typed as
 `LightingPoint` and `LightingEnergy` in the lighting module.
 
 The margin must be finite and in `[0, 0.5)`. Zero disables hysteresis. Invalid
-margins raise `ValueError`. The source `Track` stays unchanged. See the
+margins raise `ValueError`. For custom overview intervals, check the
+[rounding limit at the recording end](json.md#energy). The source `Track` stays unchanged. See the
 [lighting format](json.md#lighting-format) for timing and rounding.
 
 ## Query a saved result

@@ -126,6 +126,10 @@ def test_decoded_and_shared_pcm() -> None:
     track = pcm["track"]
     assert isinstance(track, sc.Track)
     assert track.settings.interval_s == 0.5
+    adjusted = pcm["adjusted"]
+    assert isinstance(adjusted, sc.Track)
+    assert adjusted.settings == sc.Settings(interval_s=0.5, min_change=1.5)
+    assert adjusted.file.bitrate_kbps is None
     assert track.summary().key is track.summary().bpm is None
     shared = run_example("Decode directly into shared memory")
     results = shared["results"]

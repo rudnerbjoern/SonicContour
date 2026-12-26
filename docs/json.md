@@ -63,6 +63,10 @@ use `track.model_dump(mode="json", exclude_unset=True)`.
   Python. Omitted section kind defaults to `stable`. Absent relative change
   anchors can require an estimate from the level and relative scale.
   Unavailable `integrity` and `missing_bytes` are omitted on export.
+- The `settings` object is required. Omitted options take their [defaults](cli.md#settings).
+  Tempo ramps default to `kind="ramp"` and energy and lighting trends to
+  `kind="trend"`. The lighting model defaults an omitted `format` to
+  `soniccontour-lighting-v1`. Preserve the discriminator when exporting.
 
 ## Upgrading
 
@@ -249,6 +253,10 @@ All positions and durations use seconds in the original recording, starting at t
 
 ## File
 
+With `PCMSource`, the name and optional tags and encoding details come
+from the caller. An omitted `bitrate_kbps` stays `None` even if `bit_depth`
+is supplied. No container or tag reader runs on decoded arrays.
+
 | Field | Unit or meaning |
 | --- | --- |
 | `name`, `title`, `artist` | Filename and optional title and artist. These can identify the recording. |
@@ -257,7 +265,7 @@ All positions and durations use seconds in the original recording, starting at t
 | `format` | Detected source format, one of `MP3`, `WAV`, `FLAC`, `AIFF` or `OGG` |
 | `codec` | Encoding such as `MPEG_LAYER_III`, `PCM_24`, `FLOAT`, `FLAC` or `VORBIS` |
 | `bit_depth` | Source bits per sample for PCM, floating point or FLAC. Null for MP3 and Vorbis. Older analyses may omit all three encoding fields. |
-| `bitrate_kbps` | Stream bitrate in kbit/s when available. For PCM this is sample rate × channels × bits per sample divided by 1000. |
+| `bitrate_kbps` | Stream bitrate in kbit/s when available. For PCM files in WAV or AIFF this is sample rate × channels × bits per sample divided by 1000. |
 | `rms_dbfs`, `peak_dbfs` | RMS and decoded sample peak in dBFS, or null without a finite level |
 | `integrated_lufs` | Integrated loudness in LUFS, or null when unavailable |
 
@@ -294,11 +302,18 @@ select tracks. Both [scores](algorithms.md#evidence-and-ambiguity) are uncalibra
 | `relative_center`, `relative_span` | Center and span on the detector scale before absolute calibration |
 | `window_beats` | Beats per short energy window in metered sections. Older results default to 1. A value of 2 groups double-time beats in pairs. |
 | `window_mode` | `"beats"` for tempo-based windows, `"seconds"` for fixed windows or `"mixed"` for a combination |
-| `flow` | One or more samples, starting at zero and spaced by `interval_s` up to but excluding the track end |
+| `flow` | One or more samples on a grid starting at zero with nominal spacing `interval_s` |
 | `changes` | Detected changes at independent timestamps |
 | `trends` | Long rises and falls in smoothed intensity |
 
 Each trend has `kind` set to `trend`, `direction` (`up` or `down`), `start_s`, `end_s`, `duration_s`, `before`, `after` and signed `delta`. The endpoints describe the smoothed curve. The lighting export rounds the endpoints to whole levels and recomputes the difference. Trends can overlap individual changes. Treat missing `energy.trends` and `bpm.ramps` as empty lists.
+
+Overview timestamps are rounded to six decimal places in seconds. The
+last point can coincide with the file end. For some custom intervals it
+can even round slightly past `file.duration_s`. This is a known limitation.
+In that case `lighting(track)` can raise `ValueError` when querying that
+point. Reanalyze with a different spacing such as `interval_s=1.0`.
+Use the decoded duration as the upper bound for playhead queries.
 
 Each flow point gives `time`, `level` (1–10), `relative` (0–100 within the track) and `activity` (rhythmic activity, 0–100). A short effect can fall between coarse samples. Use the event list for timing.
 

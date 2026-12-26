@@ -86,8 +86,10 @@ uv run --locked python .github/scripts/test_context7.py
 Keep Latest on the default branch. If a separate release line needs
 documentation, verify its published Git tag and inspect that tag's guides
 before adding a `previousVersions` tag object. Update the offline policy
-and test that exact release separately. Context7 may manage versions
-automatically. Never use an analysis schema version as a Git tag.
+and test that exact release separately. On a 0.x minor version change,
+[Context7 can retain the previous release](https://context7.com/docs/library-updates)
+automatically. Check Latest and older versions separately since older tags
+may lack these filters. Never use an analysis schema version as a Git tag.
 
 ### After merging or releasing
 
