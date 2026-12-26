@@ -6,17 +6,17 @@ Use it from an application that already schedules groups of files. Python
 applications can also [call the library directly](python-api.md#integrate-with-a-background-job).
 
 ```sh
-soniccontour --serve --summary --device auto
+soniccontour --serve --summary --device cpu
 ```
 
-Send these lines to the same process, flushing after each line. Read each
+For a CPU example with a deliberately absent `missing.mp3`, send these lines
+to the same process, flushing after each line. Read each
 reply before sending the next request. There is no startup message. Keep
 stderr separate and inherit it or drain it concurrently for diagnostics.
 
 ```jsonl
 {"command":"warmup","id":"start"}
-{"command":"analyze","id":"1","paths":["first.mp3","second.mp3"]}
-{"command":"analyze","id":"2","paths":["third.mp3"]}
+{"command":"analyze","id":"1","paths":["missing.mp3"]}
 {"command":"shutdown","id":"end"}
 ```
 
@@ -52,14 +52,14 @@ sequenceDiagram
 
 ## Requests and replies
 
-Each request has a `command` and an optional string `id`. Unknown fields are
+Each request has a `command` and an optional `id` (string or `null`). Unknown fields are
 rejected. Valid requests echo the ID, defaulting to `null`. The worker processes
 requests in order. Files within one request can run concurrently.
 
 | Command | Additional input | Successful reply fields alongside `id` and `ok: true` |
 | --- | --- | --- |
 | `warmup` | None | `cuda` is true if the GPU is ready, false for CPU execution |
-| `analyze` | `paths`, a nonempty array of nonempty file names | `results` contains one row per path in order. `integrity_summary` counts this request only |
+| `analyze` | `paths`, a nonempty array of nonempty paths without NUL characters | `results` contains one row per path in order. `integrity_summary` counts this request only |
 | `shutdown` | None | `integrity_summary` counts all completed batches in this worker, including duplicates and per-file failures |
 
 Relative paths use the worker's working directory. Use a JSON serializer to
@@ -77,7 +77,8 @@ obtain [import totals](json.md#batch-reports) before the worker exits.
 {"id":"end","ok":true,"integrity_summary":{"total_inputs":1,"failed_inputs":1,"warned_inputs":0,"total_issues":0,"by_severity":{"low":0,"medium":0,"high":0},"by_code":{}}}
 ```
 
-These illustrative replies show CPU fallback and a shortened file error.
+These replies show explicit CPU selection and a shortened file error.
+Treat the error message as diagnostic text. Its details depend on the platform.
 For request failures, `ok` is false and `error` describes the problem.
 Use `code` to decide how to recover.
 
@@ -109,6 +110,8 @@ Use `--device cuda` to require CUDA or `--device cpu` to skip GPU initialization
 The CPU pool starts on demand. A backend change or a larger concurrency
 requirement replaces it. Sequential requests run in the host. See
 [how to compare worker performance](performance.md#measure-repeated-cli-imports).
+
+The example clients live in the source checkout or archive. Start from its root.
 
 - [Python client](../examples/persistent_worker.py) runs with
   `python examples/persistent_worker.py Music`.

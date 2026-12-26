@@ -46,7 +46,7 @@ existing [audio file](../../README.md#supported-audio) and a fresh output filena
 uv run --locked soniccontour "song.mp3" --interval-s 1 --min-change 1 --min-beats 2 --persistent-beats 8 --lighting --hysteresis 0.30 -o "song.electronic.v1.json"
 ```
 
-In Python, one analysis serves all three presets. Select a different
+From the source root, one Python analysis serves all three presets. Select a different
 hysteresis without decoding again.
 
 ```python
@@ -60,7 +60,7 @@ config = json.loads(path.read_text(encoding="utf-8"))
 track = analyze("song.mp3", **config["analysis"])
 controls = lighting(track, **config["presets"]["electronic"])
 
-position_s = 5.0
+position_s = min(5.0, track.file.duration_s)
 stage = controls.at(position_s).level
 upcoming = track.upcoming_changes(position_s, 4.0)
 ```

@@ -1,6 +1,6 @@
 # Command-line interface
 
-The console command and `python -m soniccontour` expose the same interface on Windows, Linux and macOS. On Apple silicon, use `--device auto` or `--device cpu`.
+The console command and `python -m soniccontour` expose the same interface on Windows, Linux and macOS. [Install the package](../README.md#install) with Python 3.12 or newer. Only the `uv` demo below requires the project sources. On Apple silicon, use `--device auto` or `--device cpu`.
 
 Inputs can be mono or stereo MP3, PCM or floating-point WAV and AIFF, FLAC,
 or Ogg Vorbis. A batch can contain different formats. Other codecs such
@@ -59,7 +59,16 @@ soniccontour --schema --output "schema.json"
 Use [`--serve`](worker.md) for repeated requests over stdin and stdout.
 This mode reserves stdout for JSON Lines and reports errors in each reply.
 
-For a single invocation, choose one input path, `--batch` or `--schema`. The schema option exports the [JSON schema](json.md) without reading audio. These three modes support `-o` or `--output` with a **new** filename ending in `.json`. Create the parent directory in advance. Without an output path, stdout contains UTF-8 JSON. Diagnostics go to stderr. Check the exit status before parsing a result. A nonzero status indicates failure.
+For a single invocation, choose one input path, `--batch` or `--schema`. The schema option exports the [JSON schema](json.md) without reading audio. These three modes support `-o` or `--output` with a **new** filename ending in `.json`. Create the parent directory in advance. Without an output path, stdout contains UTF-8 JSON. Diagnostics go to stderr. Check the exit status and diagnostics before parsing a result.
+
+| Exit status | What to do |
+| --- | --- |
+| 0 | Read the result. Inspect optional integrity warnings separately. |
+| 1 | For a completed batch, keep successful rows and handle each failure. Invalid settings (such as `--min-change 0`), I/O or device errors can also return 1 without a usable report. Check stderr and validate any new output. |
+| 2 | Correct parser errors such as conflicting input modes or a nonpositive worker limit. |
+
+For a persistent worker, inspect each [JSON Lines reply](worker.md#requests-and-replies)
+while the process is running.
 
 ## Multiple files and optional caching
 
@@ -94,7 +103,8 @@ method. One runs sequentially. Available CPUs and memory can further reduce
 concurrency. See [batch scheduling](performance.md#analyze-multiple-files).
 
 `--cache-dir` enables a [persistent local cache](performance.md#optional-result-cache) for
-a single path or a batch. It is independent of the output JSON.
+a single path, batch or persistent worker. It is independent of the output JSON.
+Both `--backend` and `--workers` also apply to `--serve`.
 
 ## Lighting export
 
@@ -105,8 +115,8 @@ soniccontour --lighting --schema
 
 `--lighting` selects the [integer lighting format](json.md#lighting-format).
 The optional `--hysteresis` margin is measured in energy levels, from 0 inclusive
-to 0.5 exclusive. It defaults to 0.2 and applies only to lighting exports of an
-audio file. Playback examples accept complete analyses and lighting timelines.
+to 0.5 exclusive. It defaults to 0.2 and applies with `--lighting` for a file,
+batch or worker. Omit it when requesting a schema. Playback examples accept complete analyses and lighting timelines.
 Use summaries for catalogs only.
 
 ## Settings

@@ -1,6 +1,12 @@
 # JSON reference
 
-SonicContour 0.7.0 reads and writes analysis format **1.0**. The version is a string. Package and data versions are independent.
+The package release and the analysis format evolve independently.
+For example, SonicContour 0.7.0 reads and writes full tracks with
+`schema_version` equal to the string `"1.0"`. Read the installed release
+with `importlib.metadata.version("soniccontour")`. A full track does not
+identify the package that produced it. Store that version separately if
+you need provenance. The lighting export has its own `format` identifier.
+Summaries and batch envelopes have no track schema version of their own.
 
 - [Complete synthetic example](../tests/fixtures/demo-v1.json)
 - [Machine-readable schema](../src/soniccontour/track.schema.json)
@@ -11,6 +17,52 @@ The CLI writes one UTF-8 JSON document for a single recording or one
 one reply per request. Export the schema for a single track with
 `soniccontour --schema`. The playback and OSC examples print individual
 state and event objects on separate lines.
+
+## Load and validate a saved analysis
+
+Use the installed package and a full track export named `analysis.json`.
+No source audio is needed. A summary, lighting export or entire batch
+cannot be loaded as a `Track`.
+
+```python
+from importlib.metadata import version
+from pathlib import Path
+
+from soniccontour import Track
+
+try:
+    track = Track.from_json(Path("analysis.json").read_bytes())
+except OSError as error:
+    raise SystemExit(f"Cannot read analysis: {error}") from error
+except ValueError as error:
+    raise SystemExit(f"Invalid or incompatible track: {error}") from error
+
+print(version("soniccontour"), track.schema_version)
+print(track.summary().normalized_energy)
+payload = track.to_json()
+```
+
+The schema describes structure. Python validation also checks relationships
+such as peak boundaries and tempo point ordering. Unknown fields and
+nonfinite numbers are rejected. Keep arrays in source order even where
+the loader does not check ordering. `track.to_json()` omits unset defaults
+when re-exporting an older result. For a dictionary with the same selection
+use `track.model_dump(mode="json", exclude_unset=True)`.
+
+### Missing fields and null measurements
+
+- Required nullable fields include `file.title`, `artist`, `bitrate_kbps`,
+  `rms_dbfs`, `peak_dbfs`, `integrated_lufs`, `bpm.average`, section BPM,
+  global key name and Camelot code, change `rate_per_s` and issue `byte_offset`.
+  Preserve their keys even when the value is `null`.
+- Missing encoding fields, `bpm.main`, `energy.normalized_level` and peak
+  measurements load as `None`. A measured peak requires all three values
+  and `0 <= peak_start_s < peak_end_s <= file.duration_s`. Reanalyze to
+  add missing scores. A global energy fallback changes the comparison.
+- Omitted ramps, tempo alternatives and trends default to empty tuples in
+  Python. Omitted section kind defaults to `stable`. Absent relative change
+  anchors can require an estimate from the level and relative scale.
+  Unavailable `integrity` and `missing_bytes` are omitted on export.
 
 ## Upgrading
 
@@ -28,7 +80,9 @@ the first run after upgrading creates a new entry.
 | Persistent worker | Analysis and shutdown replies include totals | Use the [shutdown reply](worker.md) for the entire import. Adding it to the individual batch counts would count each input twice. |
 
 For a library containing exports from both versions, read the rows of a
-[CLI batch](cli.md#multiple-files-and-optional-caching) like this.
+[CLI batch](cli.md#multiple-files-and-optional-caching) saved as `library.json`.
+The envelope check works for all three export modes. Decode a successful
+full track dictionary with `Track.model_validate(row["track"])`.
 
 ```python
 import json
@@ -52,7 +106,9 @@ reanalyze those recordings before importing them.
 
 Use `soniccontour song.mp3 --summary` or `track.summary()` for a compact
 catalog entry. Export its schema with `soniccontour --summary --schema`.
-All eight keys are present. Unavailable measurements are `null`.
+All eight keys are required in current summaries. Unavailable measurements are `null`.
+Use `TrackSummary.model_validate_json(data)` for one such export. An older
+summary missing required keys needs migration or regeneration from a full track.
 
 | Field | Source in a full analysis |
 | --- | --- |
@@ -154,7 +210,7 @@ preserves the analysis and any confirmed gaps.
 The optional lighting export has `format` set to `soniccontour-lighting-v1`. Its `file`,
 `settings`, `bpm` and `key` come from the standard analysis. The top-level
 `hysteresis` stores the margin. `energy` contains integer `global_level`,
-`minimum` and `maximum`, plus `flow` and `changes`. The global summary rounds
+`minimum` and `maximum`, plus `flow`, `changes` and optional `trends`. The global summary rounds
 to the nearest integer, with ties rounded up. The extrema describe the held
 control levels. Times, durations, rates, thresholds and BPM keep their precision.
 
@@ -215,7 +271,7 @@ the JSON representation.
 - `bpm.main` gives the rate of the longest stable section, including tracks with steps alone. Without sections it equals `bpm.average`. Older files can omit it.
 - `bpm.average` gives the representative BPM, weighted by duration across sections and ramps. Unknown BPM is null.
 - `bpm.changes` contains constant sections with `start_s`, `end_s`, `bpm` and `kind`. A `stable` section can open the track or follow a ramp. A `step` starts a new rate at its boundary. Earlier sections can omit `kind`.
-- `bpm.ramps` contains continuous tempo changes. Each has `kind` set to `ramp`, `direction` (`up` or `down`), `start_s`, `end_s` and ordered `points` with `time` and `bpm`. Use linear interpolation between consecutive points, including both endpoints. Outside ramps use the current section, falling back to the average.
+- `bpm.ramps` contains continuous tempo changes. Each has `kind` set to `ramp`, `direction` (`up` or `down`), `start_s`, `end_s` and ordered `points` with `time` and `bpm`. Supply at least two points with positive BPM in strictly increasing time order, including both boundaries. Use linear interpolation between consecutive points. Outside ramps use the current section, falling back to the average.
 
 `bpm.alternatives` lists other plausible pulse rates in BPM when available. They are counting choices, not extra sections. The field defaults to an empty list. `settings.bpm_range` is a preferred pair of bounds. A non-null `settings.bpm` identifies a fixed tempo. Its measured quality is zero and there are no tempo changes.
 
