@@ -1,3 +1,10 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 40 40">
-  <path d="M3 19v4m7-12v18m7-24v30m7-21v12m7-18v24m7-15v6" stroke="#78ebc5" stroke-width="3.3" stroke-linecap="round"/>
+  <defs>
+    <linearGradient id="spectrum" gradientUnits="userSpaceOnUse" x1="3" x2="38">
+      <stop offset="0" stop-color="#75efbf"/>
+      <stop offset=".5" stop-color="#6ce8ff"/>
+      <stop offset="1" stop-color="#ac8bff"/>
+    </linearGradient>
+  </defs>
+  <path d="M3 19v4m7-12v18m7-24v30m7-21v12m7-18v24m7-15v6" stroke="url(#spectrum)" stroke-width="3.3" stroke-linecap="round"/>
 </svg>

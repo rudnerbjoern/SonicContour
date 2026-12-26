@@ -1,0 +1,25 @@
+# SonicContour
+
+> SonicContour is an offline Python library and command-line tool for analyzing tempo, musical key and energy in audio files or decoded PCM.
+
+## Search
+
+$ask_note
+
+## Getting started
+
+- [Installation and first analysis](https://raw.githubusercontent.com/rudnerbjoern/SonicContour/main/README.md)
+- [Command-line options and batch imports](https://raw.githubusercontent.com/rudnerbjoern/SonicContour/main/docs/cli.md)
+- [Python API for files, PCM and playback queries](https://raw.githubusercontent.com/rudnerbjoern/SonicContour/main/docs/python-api.md)
+
+## Reference
+
+- [JSON summaries, timelines and schema upgrades](https://raw.githubusercontent.com/rudnerbjoern/SonicContour/main/docs/json.md)
+- [Tempo, key and energy estimation](https://raw.githubusercontent.com/rudnerbjoern/SonicContour/main/docs/algorithms.md)
+- [Batch performance, caching and CUDA](https://raw.githubusercontent.com/rudnerbjoern/SonicContour/main/docs/performance.md)
+- [Persistent worker and JSON Lines protocol](https://raw.githubusercontent.com/rudnerbjoern/SonicContour/main/docs/worker.md)
+
+## Examples
+
+- [Review a track in the local listening room](https://raw.githubusercontent.com/rudnerbjoern/SonicContour/main/docs/listening.md)
+- [Follow DJ playback with OSC](https://raw.githubusercontent.com/rudnerbjoern/SonicContour/main/docs/integrations/djay-osc.md)
