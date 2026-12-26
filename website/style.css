@@ -93,6 +93,10 @@ code span { color: #c3adff }
 .guides span { color: var(--mint) }
 footer { margin-top: 70px; border-top: 1px solid var(--line); font-size: .85rem }
 footer .brand { font-size: 1rem }
+/* Keep the last link clear of the floating chat button at the end of the page. */
+@media (max-width: 1300px) {
+  footer { padding-right: calc(90px - 5%) }
+}
 @media (max-width: 850px) {
   .hero { padding-block: 42px }
   .intro { width: 65% }

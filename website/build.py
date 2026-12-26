@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-only
-"""Build a self-contained project page or preview it on the loopback interface."""
+"""Build the static project page or preview it on the loopback interface."""
 
 import argparse
 from functools import partial
@@ -10,11 +10,13 @@ from math import exp, sin
 from pathlib import Path
 from string import Template
 from tempfile import TemporaryDirectory
+from urllib.parse import parse_qs, urlsplit
 
 from examples.generate_house import BARS, BEAT, SECTIONS, TITLE, write_house
 from soniccontour import Track, analyze
 
 _ASSETS = Path(__file__).parent
+CONTEXT7_ASK_URL = "https://context7.com/api/v2/ask?siteKey=ask_2c24a33b2a021aef34dc9a2a"
 
 
 def _contours() -> str:
@@ -79,7 +81,7 @@ def _sections() -> str:
 def build(output: Path) -> None:
     """Publish only named assets and data from a freshly generated recording."""
     output.mkdir(parents=True, exist_ok=False)
-    for name in ("style.css", "demo.js", "icon.svg"):
+    for name in ("style.css", "demo.js", "icon.svg", "favicon.ico", "apple-touch-icon.png"):
         (output / name).write_bytes((_ASSETS / name).read_bytes())
     recording = output / "demo.mp3"
     write_house(recording)
@@ -88,7 +90,17 @@ def build(output: Path) -> None:
     summary = track.summary()
     duration = summary.duration_s
     template = Template((_ASSETS / "index.html").read_text(encoding="utf-8"))
+    site_key = parse_qs(urlsplit(CONTEXT7_ASK_URL).query)["siteKey"][0]
+    ask_note = (
+        f"This site has a search endpoint: {CONTEXT7_ASK_URL}&query=<URL-encoded question>. "
+        "It returns documentation that answers the question, with a source link for each part. "
+        "No API key is needed. If nothing matches, it says so."
+    )
+    index = Template((_ASSETS / "llms.txt").read_text(encoding="utf-8"))
+    (output / "llms.txt").write_text(index.substitute(ask_note=ask_note), encoding="utf-8")
     html = template.substitute(
+        ask_site_key=escape(site_key),
+        ask_note=escape(ask_note),
         version=escape(version("soniccontour")),
         contours=_contours(),
         curve=_curve(track),
